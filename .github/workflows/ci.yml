@@ -12,8 +12,13 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  lint-and-skills:
+    name: Lint & Skills
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -31,6 +36,21 @@ jobs:
       - name: Verify upstream skills and relative links
         run: uv run python scripts/sync_upstream_skills.py --check
 
+      - name: Verify README relative links
+        run: |
+          uv run python -c "
+          import re, sys
+          from pathlib import Path
+          text = Path('README.md').read_text(encoding='utf-8')
+          links = re.findall(r'\[[^\]]+\]\(([^)#]+)\)', text)
+          rel = [l for l in links if not l.startswith(('http://', 'https://', 'mailto:'))]
+          broken = [l for l in rel if not Path(l).exists()]
+          print(f'Checked {len(rel)} relative links in README.md; broken={len(broken)}')
+          for b in broken:
+              print('BROKEN:', b)
+          sys.exit(1 if broken else 0)
+          "
+
       - name: Run Ruff lint checks
         run: >-
           uv run ruff check src tests templates scripts
@@ -38,5 +58,36 @@ jobs:
           skills/trial-eval-and-report/scripts/build_report_skeleton.py
           skills/paper-writing/scripts/build_paper_claims.py
 
-      - name: Run pytest
+  regression-tests:
+    name: Regression Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --frozen --python ${{ matrix.python-version }}
+
+      - name: Run pytest regression suite
         run: uv run pytest -v
+
+      - name: Run CLI regression smoke check
+        run: |
+          TMP_WS=$(mktemp -d)
+          trap 'rm -rf "$TMP_WS"' EXIT
+          uv run labloop doctor --root "$TMP_WS"
+          uv run labloop init --root "$TMP_WS" --domains dl_training,computer_vision --mode auto --goal "CI smoke" --metric acc
+          uv run labloop install-skills --dest "$TMP_WS" --targets antigravity,claude --mode copy
+          uv run labloop next --root "$TMP_WS" --json
+          uv run labloop wiki stats --root "$TMP_WS" --json
+          uv run labloop hyp baseline --root "$TMP_WS" --title "CI Baseline H000"
