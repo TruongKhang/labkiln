@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
+import pytest
+from typer.testing import CliRunner
+
+from labloop.cli import app
 from labloop.ideas import (
     eliminate_idea,
     promote_ideas,
     propose_idea,
     record_pairwise_match,
     rerank_idea_pool,
+    score_idea,
 )
 from labloop.models import (
     Bottleneck,
@@ -106,3 +112,72 @@ def test_idea_elo_rerank_and_dynamic_belief_shift(tmp_path: Path) -> None:
     assert promoted[0].title == "Active Wrist View"
     assert pool.ideas[i2.id].status == "promoted"
     save_idea_pool(paths, pool)
+
+
+def test_score_idea_and_cli_score_and_show(tmp_path: Path) -> None:
+    paths = init_workspace(tmp_path)
+    pool = load_idea_pool(paths)
+    idea = propose_idea(
+        paths,
+        pool,
+        title="Residual Adapter",
+        direction_signature="res_adapter",
+        target_bottleneck_id="B1",
+    )
+    save_idea_pool(paths, pool)
+
+    # Partial rubric on unscored idea raises ValueError
+    with pytest.raises(ValueError, match="All 5 rubric scores"):
+        score_idea(paths, pool, idea.id, novelty=8.0)
+
+    # Full score + enrichment refreshes wiki/ideas/
+    scored = score_idea(
+        paths,
+        pool,
+        idea.id,
+        novelty=8.0,
+        bottleneck_alignment=9.0,
+        mechanism_soundness=7.5,
+        probe_falsifiability=8.5,
+        compute_feasibility=9.0,
+        closest_prior_work=["LoRA (2021)"],
+        novelty_delta="Zero-init gated residual",
+        kill_argument_summary="May underfit domain shift",
+        estimated_gpu_hours=0.5,
+        predicted_gain=0.04,
+    )
+    assert scored.rubric is not None and scored.rubric.novelty == 8.0
+    wiki_card_path = paths.wiki_ideas_dir / f"{idea.id}_residual-adapter.md"
+    wiki_card = wiki_card_path.read_text(encoding="utf-8")
+    assert "LoRA (2021)" in wiki_card
+    assert "Zero-init gated residual" in wiki_card
+    assert "May underfit domain shift" in wiki_card
+    save_idea_pool(paths, pool)
+
+    # CLI partial update via `idea score` & JSON inspection via `idea show`
+    runner = CliRunner()
+    r_str = str(tmp_path)
+    res_score = runner.invoke(
+        app,
+        [
+            "idea",
+            "score",
+            idea.id,
+            "--novelty",
+            "9.5",
+            "--prior-work",
+            "LoRA (2021); DoRA (2024)",
+            "--root",
+            r_str,
+        ],
+    )
+    assert res_score.exit_code == 0
+
+    res_show = runner.invoke(app, ["idea", "show", idea.id, "--root", r_str])
+    assert res_show.exit_code == 0
+    payload = json.loads(res_show.output)
+    assert payload["rubric"]["novelty"] == 9.5
+    assert payload["closest_prior_work"] == ["LoRA (2021)", "DoRA (2024)"]
+
+    res_missing = runner.invoke(app, ["idea", "show", "I999", "--root", r_str])
+    assert res_missing.exit_code == 1

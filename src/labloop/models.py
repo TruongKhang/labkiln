@@ -206,6 +206,7 @@ class HypothesisStatus(StrEnum):
     VALIDATED = "validated"
     FALSIFIED = "falsified"
     PIVOTED = "pivoted"
+    DROPPED = "dropped"
     ESCALATED = "escalated"
 
 

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import typer
 from rich.console import Console
@@ -15,7 +16,7 @@ from rich.table import Table
 
 from labloop import __version__
 from labloop.audit import audit_markdown_claims
-from labloop.decision import compute_next_action, evaluate_decision
+from labloop.decision import compute_next_action, drop_hypothesis, evaluate_decision
 from labloop.gate import evaluate_gate
 from labloop.git_ops import is_git_repo
 from labloop.ideas import (
@@ -24,6 +25,7 @@ from labloop.ideas import (
     propose_idea,
     record_pairwise_match,
     rerank_idea_pool,
+    score_idea,
 )
 from labloop.installer import install_skills
 from labloop.models import (
@@ -33,9 +35,10 @@ from labloop.models import (
     BottleneckStatus,
     DomainType,
     IdeaRubricScores,
+    ReviewResult,
     SentinelStatus,
 )
-from labloop.review import run_review
+from labloop.review import _extract_json_object, run_review
 from labloop.runners.base import JobState, RunSpec, list_job_records, load_job_record
 from labloop.runners.local import abort_local, query_nvidia_smi_vram_mb, reconcile_local, run_local
 from labloop.runners.ssh import (
@@ -61,10 +64,17 @@ from labloop.state import (
     load_tree,
     save_idea_pool,
     save_problem_state,
+    save_review_result,
     save_tree,
     total_gpu_hours_used,
 )
 from labloop.tree import add_baseline, add_hypothesis, render_tree_markdown
+from labloop.wiki import (
+    add_wiki_edge,
+    ingest_paper,
+    refresh_query_pack,
+    wiki_maturity_stats,
+)
 
 app = typer.Typer(
     name="labloop",
@@ -74,9 +84,13 @@ app = typer.Typer(
 problem_app = typer.Typer(help="Manage problem_state.yaml bottlenecks and belief updates.")
 idea_app = typer.Typer(help="Manage Idea Pool discovery, Elo matches, ranking, and promotion.")
 hyp_app = typer.Typer(help="Manage baseline H000 and Research Tree hypotheses.")
+wiki_app = typer.Typer(
+    help="Manage persistent wiki papers, graph edges, maturity stats, and query_pack."
+)
 app.add_typer(problem_app, name="problem")
 app.add_typer(idea_app, name="idea")
 app.add_typer(hyp_app, name="hyp")
+app.add_typer(wiki_app, name="wiki")
 
 console = Console()
 
@@ -474,6 +488,68 @@ def idea_list_cmd(root: Annotated[Path, typer.Option("--root")] = Path(".")) -> 
         )
 
 
+@idea_app.command("score")
+def idea_score_cmd(
+    idea_id: Annotated[str, typer.Argument()],
+    novelty: Annotated[float | None, typer.Option("--novelty")] = None,
+    alignment: Annotated[float | None, typer.Option("--alignment")] = None,
+    soundness: Annotated[float | None, typer.Option("--soundness")] = None,
+    falsifiability: Annotated[float | None, typer.Option("--falsifiability")] = None,
+    feasibility: Annotated[float | None, typer.Option("--feasibility")] = None,
+    prior_work: Annotated[str | None, typer.Option("--prior-work", help="Semicolon-separated.")] = (
+        None
+    ),
+    novelty_delta: Annotated[str | None, typer.Option("--novelty-delta")] = None,
+    kill_arg: Annotated[str | None, typer.Option("--kill-arg")] = None,
+    gpu_hours: Annotated[float | None, typer.Option("--gpu-hours")] = None,
+    predicted_gain: Annotated[float | None, typer.Option("--predicted-gain")] = None,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Score or enrich an existing idea in idea_pool.json and refresh wiki/ideas/."""
+    paths = _ws(root)
+    pool = load_idea_pool(paths)
+    pw_list = (
+        [p.strip() for p in prior_work.split(";") if p.strip()]
+        if prior_work is not None
+        else None
+    )
+    try:
+        idea = score_idea(
+            paths,
+            pool,
+            idea_id,
+            novelty=novelty,
+            bottleneck_alignment=alignment,
+            mechanism_soundness=soundness,
+            probe_falsifiability=falsifiability,
+            compute_feasibility=feasibility,
+            closest_prior_work=pw_list,
+            novelty_delta=novelty_delta,
+            kill_argument_summary=kill_arg,
+            estimated_gpu_hours=gpu_hours,
+            predicted_gain=predicted_gain,
+        )
+    except (KeyError, ValueError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    save_idea_pool(paths, pool)
+    console.print(f"[green]Scored idea {idea.id}: {idea.title}[/green]")
+
+
+@idea_app.command("show")
+def idea_show_cmd(
+    idea_id: Annotated[str, typer.Argument()],
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Print full JSON record for an idea in idea_pool.json."""
+    paths = _ws(root)
+    pool = load_idea_pool(paths)
+    if idea_id not in pool.ideas:
+        console.print(f"[red]Idea not found: {idea_id}[/red]")
+        raise typer.Exit(code=1)
+    typer.echo(pool.ideas[idea_id].model_dump_json(indent=2))
+
+
 @idea_app.command("eliminate")
 def idea_eliminate_cmd(
     idea_id: Annotated[str, typer.Argument()],
@@ -504,6 +580,111 @@ def idea_promote_cmd(
     save_tree(paths, tree)
     for n in nodes:
         console.print(f"[green]Promoted {n.id}: {n.title} (branch={n.git_branch})[/green]")
+
+
+# --- Persistent Research Wiki subcommands ---
+
+
+@wiki_app.command("stats")
+def wiki_stats_cmd(
+    as_json: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Report wiki maturity (cold/warm/hot) and entry counts."""
+    paths = _ws(root)
+    stats = wiki_maturity_stats(paths)
+    if as_json:
+        typer.echo(json.dumps(stats, indent=2))
+    else:
+        console.print(
+            f"Wiki maturity: [bold cyan]{stats['maturity']}[/bold cyan] | "
+            f"papers={stats['papers_count']} ideas={stats['ideas_count']} "
+            f"edges={stats['edges_count']} banlist={stats['scientific_banlist_count']} "
+            f"query_pack={stats['query_pack_bytes']}B"
+        )
+
+
+@wiki_app.command("ingest-paper")
+def wiki_ingest_paper_cmd(
+    title: Annotated[str, typer.Option("--title")],
+    arxiv_id: Annotated[str, typer.Option("--arxiv-id")] = "",
+    doi: Annotated[str, typer.Option("--doi")] = "",
+    authors: Annotated[str, typer.Option("--authors")] = "",
+    year: Annotated[int | None, typer.Option("--year")] = None,
+    venue: Annotated[str, typer.Option("--venue")] = "",
+    url: Annotated[str, typer.Option("--url")] = "",
+    problem: Annotated[str, typer.Option("--problem")] = "",
+    mechanism: Annotated[str, typer.Option("--mechanism")] = "",
+    assumptions: Annotated[str, typer.Option("--assumptions")] = "",
+    eval_regime: Annotated[str, typer.Option("--eval-regime")] = "",
+    key_metrics: Annotated[str, typer.Option("--key-metrics")] = "",
+    limitations: Annotated[str, typer.Option("--limitations")] = "",
+    overwrite: Annotated[bool, typer.Option("--overwrite")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Ingest a deduplicated paper note into wiki/papers/."""
+    paths = _ws(root)
+    dest, created = ingest_paper(
+        paths,
+        title=title,
+        arxiv_id=arxiv_id,
+        doi=doi,
+        authors=authors,
+        year=year,
+        venue=venue,
+        url=url,
+        problem=problem,
+        mechanism=mechanism,
+        assumptions=assumptions,
+        eval_regime=eval_regime,
+        key_metrics=key_metrics,
+        limitations=limitations,
+        overwrite=overwrite,
+    )
+    if created:
+        console.print(f"[green]Ingested paper note:[/green] {dest}")
+    else:
+        console.print(f"[yellow]Skipped duplicate paper (already exists):[/yellow] {dest}")
+
+
+@wiki_app.command("add-edge")
+def wiki_add_edge_cmd(
+    source: Annotated[str, typer.Argument()],
+    relation: Annotated[str, typer.Argument()],
+    target: Annotated[str, typer.Argument()],
+    note: Annotated[str, typer.Option("--note")] = "",
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Append a typed relationship edge to wiki/graph/edges.jsonl."""
+    paths = _ws(root)
+    try:
+        record, added = add_wiki_edge(
+            paths, source=source, relation=relation, target=target, note=note
+        )
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+    if added:
+        console.print(
+            f"[green]Added edge:[/green] {record['source']} --{record['relation']}--> "
+            f"{record['target']}"
+        )
+    else:
+        console.print(
+            f"[yellow]Edge already exists:[/yellow] {source} --{relation}--> {target}"
+        )
+
+
+@wiki_app.command("refresh-query-pack")
+def wiki_refresh_query_pack_cmd(
+    max_bytes: Annotated[int, typer.Option("--max-bytes")] = 2048,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Rebuild compressed wiki/query_pack.md bounded to max_bytes UTF-8 bytes."""
+    paths = _ws(root)
+    out = refresh_query_pack(paths, max_bytes=max_bytes)
+    size = len(out.read_bytes())
+    console.print(f"[green]Refreshed query pack:[/green] {out} ({size}/{max_bytes} bytes)")
 
 
 # --- Hypothesis / Tree subcommands ---
@@ -570,6 +751,51 @@ def hyp_tree_cmd(root: Annotated[Path, typer.Option("--root")] = Path(".")) -> N
     """Render Research Tree in Markdown."""
     paths = _ws(root)
     typer.echo(render_tree_markdown(load_tree(paths), load_config(paths).metrics))
+
+
+@hyp_app.command("drop")
+def hyp_drop_cmd(
+    hyp_id: Annotated[str, typer.Argument()],
+    reason_type: Annotated[
+        Literal["worse_than_baseline", "duplicate_prior_work", "other"],
+        typer.Option(
+            "--reason-type",
+            help="worse_than_baseline | duplicate_prior_work | other",
+        ),
+    ] = "worse_than_baseline",
+    note: Annotated[str, typer.Option("--note")] = "",
+    prior_work: Annotated[str, typer.Option("--prior-work")] = "",
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Early-drop a hypothesis and backtrack to the Idea Pool."""
+    paths = _ws(root)
+    try:
+        node = drop_hypothesis(
+            paths,
+            hyp_id,
+            reason_type=reason_type,
+            note=note,
+            prior_work=prior_work,
+        )
+    except (KeyError, ValueError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    pool = load_idea_pool(paths)
+    eliminated_ids = sorted(
+        i.id
+        for i in pool.ideas.values()
+        if i.promoted_hypothesis_id == hyp_id and i.status == "eliminated"
+    )
+    next_act = compute_next_action(paths)
+    summary = {
+        "hypothesis_id": node.id,
+        "status": node.status.value,
+        "reason_type": reason_type,
+        "eliminated_idea_ids": eliminated_ids,
+        "next_action": next_act.model_dump(mode="json"),
+    }
+    typer.echo(json.dumps(summary, indent=2))
 
 
 # --- Core Loop Execution Commands ---
@@ -787,10 +1013,37 @@ def sentinel(
 @app.command()
 def review(
     hyp_id: Annotated[str, typer.Argument()],
+    record_json: Annotated[
+        Path | None,
+        typer.Option(
+            "--record-json",
+            help="Validate and record an external reviewer JSON result file.",
+        ),
+    ] = None,
     root: Annotated[Path, typer.Option("--root")] = Path("."),
 ) -> None:
-    """Build a fresh-context review packet and run configured cross-model reviewer."""
+    """Build a fresh-context review packet, record a JSON verdict, or invoke reviewer."""
     paths = _ws(root)
+    if record_json is not None:
+        if not record_json.exists():
+            console.print(f"[red]Review JSON file not found: {record_json}[/red]")
+            raise typer.Exit(code=1)
+        try:
+            data = _extract_json_object(record_json.read_text(encoding="utf-8"))
+            result = ReviewResult.model_validate(data)
+        except Exception as exc:
+            console.print(f"[red]Invalid ReviewResult JSON: {exc}[/red]")
+            raise typer.Exit(code=1) from exc
+        if result.hypothesis_id != hyp_id:
+            console.print(
+                f"[red]hypothesis_id mismatch: file has '{result.hypothesis_id}', "
+                f"expected '{hyp_id}'.[/red]"
+            )
+            raise typer.Exit(code=1)
+        save_review_result(paths, result)
+        typer.echo(result.model_dump_json(indent=2))
+        return
+
     packet_path, result = run_review(paths, hyp_id)
     console.print(f"[green]Review packet written:[/green] {packet_path}")
     if result:
@@ -876,7 +1129,7 @@ def install_skills_cmd(
     targets: Annotated[str, typer.Option("--targets")] = "antigravity,claude",
     mode: Annotated[str, typer.Option("--mode", help="copy | symlink")] = "copy",
 ) -> None:
-    """Install all 18 portable skills into Antigravity, Claude Code, Codex, or Cursor."""
+    """Install all 19 portable skills into Antigravity, Claude Code, Codex, or Cursor."""
     result = install_skills(dest, targets=targets.split(","), mode=mode)
     for tgt, names in result.items():
         console.print(f"[green]{tgt}:[/green] installed {len(names)} skill(s) via {mode}.")

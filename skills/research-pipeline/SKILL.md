@@ -60,7 +60,7 @@ Execute **strictly** the returned action:
 | `OUTER_REVIEW` | Activate **`auto-review-audit`** (`labloop review` + `labloop decide`). |
 | `OUTER_PIVOT_FLUSH` | Spawn a **fresh zero-context subagent** (or new session) seeded ONLY with `.labloop/advisor/<hyp>_pivot_brief.md`, `problem_state.yaml`, `idea_pool.json`, and `wiki/lessons.yaml` (see [fork-and-flush.md](references/fork-and-flush.md)). |
 | `AWAITING_HARDWARE` | Park cleanly. Emit Hardware Readiness Packet path and wait for human `labloop safety-approve`. |
-| `SYNTHESIZE_REPORT` | Activate **`trial-eval-and-report`** and pass `labloop audit`. |
+| `SYNTHESIZE_REPORT` | Activate **`trial-eval-and-report`**, pass `labloop audit reports/research_report.md`, then transition to **`paper-writing`**. |
 | `HARD_STOP` | Stop immediately and report exact circuit breaker (`stale_count`, `infra_circuit_breaker`, or budget). |
 
 ## Autonomy Mode Discipline
@@ -69,3 +69,20 @@ Execute **strictly** the returned action:
 - **`hybrid` mode:** Run unattended *between* configured `hitl_gates` (default: `ideation`, `pivot`), parking cleanly with `.labloop/PENDING_APPROVAL.md` at each gate.
 - **`copilot` mode:** Confirm each phase transition interactively with the researcher.
 - **Physical safety overrides all modes:** Never bypass `labloop safety-approve` on `hardware: true` or ROS 2 physical commands.
+
+## Parallel Sub-Agent Acceleration (Single-Writer Invariant)
+
+Parallelize independent stages via fan-out/fan-in while preserving `labloop`'s single-writer disk-state contract:
+- **Eligible Fan-Out Stages:** `research-lit` (by source/bottleneck), `idea-discovery` (dual-model/persona brainstorm), `novelty-and-rank` (by disjoint `I###` IDs), `experiment-plan` / `experiment-bridge` (`--top-k` pilots or `50% random + 50% guided` Fork-and-Flush in **disjoint `git worktree` checkouts** on disjoint GPUs/targets), `auto-review-audit` (fresh-context cross-model review), and `paper-writing` (disjoint `paper/sections/*.md`).
+- **Single-Writer Synchronization:** Parallel workers emit read-only scratch JSON/drafts to `.labloop/scratch/` or disjoint section/worktree paths. **Only the Coordinator** executes state-mutating `labloop` CLI commands (`problem *`, `idea *`, `hyp *`, `wiki *`, `gate`, `decide`) against `problem_state.yaml`, `idea_pool.json`, `research_tree.json`, `wiki/lessons.yaml`, and `.labloop/ledger.jsonl`.
+
+## Early Idea Dropping & Backtracking
+
+Drop unpromising or duplicated directions immediately instead of wasting GPU budget:
+- **Pre-promotion (`idea_pool.json`):** Run `labloop wiki ingest-paper ...` (if prior art found) + `labloop idea eliminate <I###> --reason "Duplicate of ..."` and re-check `labloop next --json`.
+- **Post-promotion (`research_tree.json`):** Run `labloop hyp drop <H###> --reason-type worse_than_baseline|duplicate_prior_work [--prior-work "..."] [--note "..."]`.
+  - `worse_than_baseline` records a `scientific_falsification` lesson in `wiki/lessons.yaml` and unblocks `active_hypothesis_id`.
+  - `duplicate_prior_work` eliminates the promoted idea and clears `active_hypothesis_id` *without* poisoning `wiki/lessons.yaml` or lowering bottleneck confidence.
+- **Backtrack:** Immediately run `labloop next --json` to route to `NEEDS_PLAN` (next ranked idea), `NEEDS_RANKING`, or `NEEDS_IDEATION`.
+
+See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for the complete lifecycle playbook.

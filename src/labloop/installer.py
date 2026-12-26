@@ -18,7 +18,10 @@ This workspace uses `labloop` for idea-in-the-loop ML, Computer Vision, and Robo
 - State files: `labloop.yaml`, `problem_state.yaml`, `idea_pool.json`, `research_tree.json`,
   `wiki/lessons.yaml`, `.labloop/ledger.jsonl`.
 - Start unattended/hybrid ticks with `labloop next --json` and activate **`research-pipeline`**
-  plus every domain mixin listed in `labloop.yaml -> domains`.
+  plus every domain mixin listed in `labloop.yaml -> domains`; use **`paper-writing`** once
+  `labloop next --json` reaches `SYNTHESIZE_REPORT` with verified metrics.
+- See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for end-to-end stage
+  transitions, parallel sub-agent orchestration, and `labloop hyp drop` early-drop flows.
 - Always anchor baseline `H000` before ideation, commit before verify on `labloop/hyp-<id>`,
   separate `INVALID_HARNESS`/`INFRA_ERROR` from scientific falsification, run fresh-context
   Fork-and-Flush on `PIVOT`, and never bypass `labloop safety-approve` for real-robot/ROS 2 runs.

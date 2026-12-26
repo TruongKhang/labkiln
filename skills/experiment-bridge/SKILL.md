@@ -47,3 +47,12 @@ Combines ARIS `experiment-bridge` / `research-implement-feature` / `run-experime
 6. **Pull & Verify:** On remote completion, run `labloop pull <run_id>`, then
    `labloop sentinel <run_id>`. Keep improvements on branch; revert regressions cleanly via
    `git revert` / `git reset` while preserving snapshots and `run.log`.
+
+## Parallel Execution & Early-Drop Backtracking
+
+- **Disjoint Worktrees & GPU Targets:** Parallel `Top-K` pilot or Fork-and-Flush runs require separate `git worktree` checkouts (`labloop/hyp-<id>`) and disjoint GPUs/compute targets (serialize GPU launches if sharing one GPU). Only the Coordinator mutates `research_tree.json`, `idea_pool.json`, or `.labloop/ledger.jsonl` via `labloop gate`, `labloop decide`, or `labloop hyp drop`.
+- **Early Drop on Live Collapse or Worse-Than-Baseline:** If `labloop sentinel <run_id> --live` reports `FAIL` or post-warmup curves hopelessly trail `H000`, abort via `labloop abort <run_id>`, verify via **`failure-repair`** (`triage_run.py`) that the harness is clean, then either:
+  - Run `labloop hyp drop <H###> --reason-type worse_than_baseline --note "<reason>"` and `labloop next --json` to immediately backtrack to the next ranked idea, OR
+  - Run `labloop decide <H###> --run-id <run_id> --falsified --note "<reason>"` for a full Fork-and-Flush round.
+
+See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for execution and monitoring recipes.

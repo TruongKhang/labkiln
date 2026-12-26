@@ -21,15 +21,20 @@ Combines ARIS `novelty-check` + `kill-argument`, `uditgoenka/autoresearch` `pred
 
 ## Procedure
 
-1. **Prior-Art & Novelty Audit:** For each unscored candidate in `idea_pool.json`, search arXiv,
-   Semantic Scholar, and GitHub. Record closest prior work and concrete novelty delta. Eliminate
-   exact duplicates via `labloop idea eliminate <I###> --reason "Duplicate of <paper>"`.
+1. **Prior-Art & Novelty Audit:** For each unscored candidate in `idea_pool.json` (inspect with
+   `labloop idea show <I###>`), search arXiv, Semantic Scholar, and GitHub. Record closest prior
+   work and concrete novelty delta. Eliminate exact duplicates immediately via
+   `labloop wiki ingest-paper ...` + `labloop idea eliminate <I###> --reason "Duplicate of <paper>"`.
 2. **Pre-Mortem & Kill-Argument (200-word rejection test):**
    - For the top 3–5 ideas, write the **single strongest 200-word rejection argument** a skeptical
      reviewer would write (hidden assumption, sim-to-real flaw, compute/data confound, or weak
      baseline comparison).
    - Consult [predict-personas.md](references/predict-personas.md) for orthogonal blind spots.
-3. **5-Axis Rubric Scoring (`0–10`):**
+3. **5-Axis Rubric Scoring (`0–10`) via `labloop idea score`:**
+   ```bash
+   labloop idea score I001 --novelty 8 --alignment 9 --soundness 8 --falsifiability 9 --feasibility 8 \
+     --prior-work "Paper A (2025)" --novelty-delta "..." --kill-arg "..."
+   ```
    - `novelty` (grounded in prior-art table, never self-hyped)
    - `bottleneck_alignment` (automatically weighted by live `problem_state.yaml` confidence!)
    - `mechanism_soundness` (after kill-argument)
@@ -45,6 +50,19 @@ Combines ARIS `novelty-check` + `kill-argument`, `uditgoenka/autoresearch` `pred
    - Clear winner: `labloop idea promote I002`
    - Close tie on top 2: `labloop idea promote --top-k 2` and run cheap Tier-0 probes on both
      before committing multi-hour Tier-1 GPU budget.
-6. **Dynamic Re-Ranking on `PIVOT`:** `labloop decide` automatically re-ranks `idea_pool.json` when
-   `problem_state.yaml` bottleneck confidence changes or a new scientific falsification enters
-   `wiki/lessons.yaml`.
+6. **Dynamic Re-Ranking & Post-Promotion Duplicate Drop:**
+   - `labloop decide` and `labloop hyp drop` automatically re-rank `idea_pool.json` when
+     `problem_state.yaml` bottleneck confidence changes or a new scientific falsification enters
+     `wiki/lessons.yaml`.
+   - If prior art is discovered *after* promotion, run `labloop wiki ingest-paper ...` and
+     `labloop hyp drop <H###> --reason-type duplicate_prior_work --prior-work "<paper>"`, then run
+     `labloop next --json` to backtrack to the next candidate (or `NEEDS_IDEATION`).
+
+## Parallel Novelty & Kill-Argument Fan-Out (Single-Writer Rule)
+
+Partition unscored candidates by disjoint `I###` IDs across `N` parallel workers (each reading
+`idea_pool.json` and `wiki/papers/` and writing `.labloop/scratch/audit_<I###>.json`). Only the
+Coordinator runs `labloop idea score`, `labloop idea eliminate`, blind `labloop idea match`, and
+`labloop idea rank` sequentially against `idea_pool.json`.
+
+See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for ranking and early-drop details.

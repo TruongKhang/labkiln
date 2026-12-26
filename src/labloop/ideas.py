@@ -135,6 +135,70 @@ def eliminate_idea(
     return idea
 
 
+def score_idea(
+    paths: WorkspacePaths,
+    pool: IdeaPool,
+    idea_id: str,
+    *,
+    novelty: float | None = None,
+    bottleneck_alignment: float | None = None,
+    mechanism_soundness: float | None = None,
+    probe_falsifiability: float | None = None,
+    compute_feasibility: float | None = None,
+    closest_prior_work: list[str] | None = None,
+    novelty_delta: str | None = None,
+    kill_argument_summary: str | None = None,
+    estimated_gpu_hours: float | None = None,
+    predicted_gain: float | None = None,
+) -> IdeaCandidate:
+    if idea_id not in pool.ideas:
+        raise KeyError(f"Idea not found: {idea_id}")
+    idea = pool.ideas[idea_id]
+
+    rubric_inputs = {
+        "novelty": novelty,
+        "bottleneck_alignment": bottleneck_alignment,
+        "mechanism_soundness": mechanism_soundness,
+        "probe_falsifiability": probe_falsifiability,
+        "compute_feasibility": compute_feasibility,
+    }
+    if any(v is not None for v in rubric_inputs.values()):
+        if idea.rubric is not None:
+            merged = idea.rubric.model_dump()
+            for key, val in rubric_inputs.items():
+                if val is not None:
+                    merged[key] = float(val)
+            idea.rubric = IdeaRubricScores(**merged)
+        else:
+            if any(v is None for v in rubric_inputs.values()):
+                raise ValueError(
+                    "All 5 rubric scores (novelty, alignment, soundness, falsifiability, "
+                    "feasibility) are required when scoring an unscored idea."
+                )
+            idea.rubric = IdeaRubricScores(
+                novelty=float(novelty),  # type: ignore[arg-type]
+                bottleneck_alignment=float(bottleneck_alignment),  # type: ignore[arg-type]
+                mechanism_soundness=float(mechanism_soundness),  # type: ignore[arg-type]
+                probe_falsifiability=float(probe_falsifiability),  # type: ignore[arg-type]
+                compute_feasibility=float(compute_feasibility),  # type: ignore[arg-type]
+            )
+
+    if closest_prior_work is not None:
+        idea.closest_prior_work = closest_prior_work
+    if novelty_delta is not None:
+        idea.novelty_delta = novelty_delta
+    if kill_argument_summary is not None:
+        idea.kill_argument_summary = kill_argument_summary
+    if estimated_gpu_hours is not None:
+        idea.estimated_gpu_hours = float(estimated_gpu_hours)
+    if predicted_gain is not None:
+        idea.predicted_gain = float(predicted_gain)
+
+    idea.updated_at = utc_now()
+    _write_idea_wiki_page(paths, idea)
+    return idea
+
+
 def record_pairwise_match(
     pool: IdeaPool,
     winner_id: str,
