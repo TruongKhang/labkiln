@@ -14,7 +14,7 @@
 
 ## Verification
 
-- [ ] `scripts/sync_upstream_skills.py --check` passed (0 broken links, 69 vendored files intact).
+- [ ] `scripts/sync_upstream_skills.py --check` passed (0 broken links, all vendored files in `MANIFEST` intact).
 - [ ] `README.md` relative links verified (0 broken).
 - [ ] `ruff check` passed across `src`, `tests`, `templates`, `scripts`, and skill helper scripts.
 - [ ] `pytest -v` passed locally and GitHub Actions regression matrix (Python 3.11 & 3.12 + CLI smoke check) is green.

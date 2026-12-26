@@ -30,36 +30,43 @@ REPOS: dict[str, dict[str, str]] = {
         "slug": "wanshuiyin/Auto-claude-code-research-in-sleep",
         "license": "MIT",
         "url": "https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep",
+        "sha": "d2d74840ad3f",
     },
     "orchestra": {
         "slug": "Orchestra-Research/AI-Research-SKILLs",
         "license": "MIT",
         "url": "https://github.com/Orchestra-Research/AI-Research-SKILLs",
+        "sha": "773a52944ba4",
     },
     "autosci": {
         "slug": "PKU-DAIR/AutoSci",
         "license": "MIT",
         "url": "https://github.com/PKU-DAIR/AutoSci",
+        "sha": "3be3999ad51a",
     },
     "autoresearch": {
         "slug": "uditgoenka/autoresearch",
         "license": "MIT",
         "url": "https://github.com/uditgoenka/autoresearch",
+        "sha": "3b18f5e030bb",
     },
     "robotics": {
         "slug": "arpitg1304/robotics-agent-skills",
         "license": "Apache-2.0",
         "url": "https://github.com/arpitg1304/robotics-agent-skills",
+        "sha": "86d468d0e157",
     },
     "nvidia": {
         "slug": "NVIDIA/skills",
         "license": "Apache-2.0",
         "url": "https://github.com/NVIDIA/skills",
+        "sha": "6082b69f5fc9",
     },
     "researchclaw": {
         "slug": "aiming-lab/AutoResearchClaw",
         "license": "MIT",
         "url": "https://github.com/aiming-lab/AutoResearchClaw",
+        "sha": "be4ba4755bf1",
     },
 }
 
@@ -409,6 +416,265 @@ MANIFEST: list[tuple[str, str, str]] = [
         "skills/physical-safety-protocol/references/stacks.md",
         "physical-safety-protocol/references/stacks.md",
     ),
+    # --- Publication Pipeline: paper-figures (4) ---
+    (
+        "orchestra",
+        "20-ml-paper-writing/academic-plotting/references/data-visualization.md",
+        "paper-figures/references/data-visualization.md",
+    ),
+    (
+        "orchestra",
+        "20-ml-paper-writing/academic-plotting/references/diagram-generation.md",
+        "paper-figures/references/diagram-generation.md",
+    ),
+    (
+        "orchestra",
+        "20-ml-paper-writing/academic-plotting/references/style-guide.md",
+        "paper-figures/references/style-guide.md",
+    ),
+    (
+        "aris",
+        "skills/figure-spec/scripts/figure_renderer.py",
+        "paper-figures/scripts/figure_renderer.py",
+    ),
+    # --- Publication Pipeline: citation-and-claim-audit (5) ---
+    (
+        "aris",
+        "skills/citation-crosscheck/scripts/cx_verify.py",
+        "citation-and-claim-audit/scripts/cx_verify.py",
+    ),
+    (
+        "aris",
+        "skills/shared-references/citation-discipline.md",
+        "citation-and-claim-audit/references/citation-discipline.md",
+    ),
+    (
+        "aris",
+        "skills/shared-references/evidence-precheck.md",
+        "citation-and-claim-audit/references/evidence-precheck.md",
+    ),
+    (
+        "autosci",
+        "i18n/en/shared-references/citation-verification.md",
+        "citation-and-claim-audit/references/citation-verification.md",
+    ),
+    (
+        "orchestra",
+        "20-ml-paper-writing/ml-paper-writing/references/citation-workflow.md",
+        "citation-and-claim-audit/references/citation-workflow.md",
+    ),
+    # --- Publication Pipeline: rebuttal-and-revision (3) ---
+    (
+        "orchestra",
+        "20-ml-paper-writing/ml-paper-writing/references/reviewer-guidelines.md",
+        "rebuttal-and-revision/references/reviewer-guidelines.md",
+    ),
+    (
+        "aris",
+        "skills/rebuttal/SKILL.md",
+        "rebuttal-and-revision/references/aris-rebuttal-guide.md",
+    ),
+    (
+        "autosci",
+        "i18n/en/skills/rebuttal/SKILL.md",
+        "rebuttal-and-revision/references/autosci-rebuttal-guide.md",
+    ),
+    # --- Publication Pipeline: paper-writing (13) ---
+    (
+        "orchestra",
+        "20-ml-paper-writing/ml-paper-writing/references/writing-guide.md",
+        "paper-writing/references/writing-guide.md",
+    ),
+    (
+        "orchestra",
+        "20-ml-paper-writing/ml-paper-writing/references/checklists.md",
+        "paper-writing/references/checklists.md",
+    ),
+    (
+        "orchestra",
+        "20-ml-paper-writing/ml-paper-writing/references/reviewer-guidelines.md",
+        "paper-writing/references/reviewer-guidelines.md",
+    ),
+    (
+        "orchestra",
+        "20-ml-paper-writing/ml-paper-writing/references/sources.md",
+        "paper-writing/references/sources.md",
+    ),
+    (
+        "orchestra",
+        "20-ml-paper-writing/systems-paper-writing/references/section-blueprints.md",
+        "paper-writing/references/systems-section-blueprints.md",
+    ),
+    (
+        "aris",
+        "skills/shared-references/writing-principles.md",
+        "paper-writing/references/writing-principles.md",
+    ),
+    (
+        "aris",
+        "skills/shared-references/venue-checklists.md",
+        "paper-writing/references/venue-checklists.md",
+    ),
+    (
+        "autosci",
+        "i18n/en/shared-references/academic-writing.md",
+        "paper-writing/references/academic-writing.md",
+    ),
+    (
+        "aris",
+        "skills/paper-write/templates/neurips2025.tex",
+        "paper-writing/references/templates/neurips2025.tex",
+    ),
+    (
+        "aris",
+        "skills/paper-write/templates/iclr2026.tex",
+        "paper-writing/references/templates/iclr2026.tex",
+    ),
+    (
+        "aris",
+        "skills/paper-write/templates/icml2025.tex",
+        "paper-writing/references/templates/icml2025.tex",
+    ),
+    (
+        "aris",
+        "skills/paper-write/templates/ieee_conference.tex",
+        "paper-writing/references/templates/ieee_conference.tex",
+    ),
+    (
+        "aris",
+        "skills/paper-write/templates/math_commands.tex",
+        "paper-writing/references/templates/math_commands.tex",
+    ),
+    # --- Core Loop Backfill: research-pipeline (+1) ---
+    (
+        "aris",
+        "skills/shared-references/fan-out-pattern.md",
+        "research-pipeline/references/fan-out-pattern.md",
+    ),
+    # --- Core Loop Backfill: auto-review-audit (+3) ---
+    (
+        "aris",
+        "skills/shared-references/review-scope-limits.md",
+        "auto-review-audit/references/review-scope-limits.md",
+    ),
+    (
+        "aris",
+        "skills/shared-references/taste-calibration.md",
+        "auto-review-audit/references/taste-calibration.md",
+    ),
+    (
+        "autosci",
+        "i18n/en/shared-references/cross-model-review.md",
+        "auto-review-audit/references/cross-model-review.md",
+    ),
+    # --- Domain Mixin Backfill: ml-training-distributed (+9) ---
+    (
+        "orchestra",
+        "10-optimization/ml-training-recipes/references/architecture.md",
+        "ml-training-distributed/references/recipes-architecture.md",
+    ),
+    (
+        "orchestra",
+        "10-optimization/ml-training-recipes/references/experiment-loop.md",
+        "ml-training-distributed/references/recipes-experiment-loop.md",
+    ),
+    (
+        "orchestra",
+        "10-optimization/ml-training-recipes/references/optimizers.md",
+        "ml-training-distributed/references/recipes-optimizers.md",
+    ),
+    (
+        "orchestra",
+        "10-optimization/ml-training-recipes/references/scaling-and-selection.md",
+        "ml-training-distributed/references/recipes-scaling-and-selection.md",
+    ),
+    (
+        "orchestra",
+        "08-distributed-training/pytorch-fsdp2/references/pytorch_fsdp2_tutorial.md",
+        "ml-training-distributed/references/pytorch-fsdp2-tutorial.md",
+    ),
+    (
+        "orchestra",
+        "08-distributed-training/pytorch-fsdp2/references/pytorch_dcp_overview.md",
+        "ml-training-distributed/references/pytorch-dcp-overview.md",
+    ),
+    (
+        "orchestra",
+        "08-distributed-training/pytorch-fsdp2/references/pytorch_ddp_notes.md",
+        "ml-training-distributed/references/pytorch-ddp-notes.md",
+    ),
+    (
+        "orchestra",
+        "08-distributed-training/accelerate/references/performance.md",
+        "ml-training-distributed/references/accelerate-performance.md",
+    ),
+    (
+        "orchestra",
+        "10-optimization/flash-attention/references/transformers-integration.md",
+        "ml-training-distributed/references/flash-attention-transformers.md",
+    ),
+    # --- Domain Mixin Backfill: vision-and-perception (+6) ---
+    (
+        "robotics",
+        "skills/policy-perception/references/pipeline-on-rah.md",
+        "vision-and-perception/references/policy-perception-pipeline.md",
+    ),
+    (
+        "robotics",
+        "skills/policy-perception/references/real-stacks.md",
+        "vision-and-perception/references/policy-perception-real-stacks.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/segment-anything/references/advanced-usage.md",
+        "vision-and-perception/references/sam-advanced-usage.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/segment-anything/references/troubleshooting.md",
+        "vision-and-perception/references/sam-troubleshooting.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/clip/references/applications.md",
+        "vision-and-perception/references/clip-applications.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/llava/references/training.md",
+        "vision-and-perception/references/llava-training.md",
+    ),
+    # --- Domain Mixin Backfill: lerobot-imitation-vla (+6) ---
+    (
+        "orchestra",
+        "18-multimodal/openpi/references/config-recipes.md",
+        "lerobot-imitation-vla/references/openpi-config-recipes.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/openpi/references/pytorch-gotchas.md",
+        "lerobot-imitation-vla/references/openpi-pytorch-gotchas.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/openpi/references/training-debugging.md",
+        "lerobot-imitation-vla/references/openpi-training-debugging.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/openvla-oft/references/config-troubleshooting.md",
+        "lerobot-imitation-vla/references/openvla-oft-troubleshooting.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/openvla-oft/references/libero-workflow.md",
+        "lerobot-imitation-vla/references/openvla-oft-libero.md",
+    ),
+    (
+        "orchestra",
+        "18-multimodal/cosmos-policy/references/libero-commands.md",
+        "lerobot-imitation-vla/references/cosmos-policy-libero.md",
+    ),
 ]
 
 LINK_RE = re.compile(r"\[[^\]]+\]\(((?:references|scripts)/[^)#]+)\)")
@@ -488,16 +754,24 @@ def _write_upstream_docs(shas: dict[str, str], synced_count: int) -> None:
     NOTICES_MD.write_text("\n".join(notices) + "\n", encoding="utf-8", newline="\n")
 
 
-def run_sync() -> int:
+def run_sync(*, update_pins: bool = False, force: bool = False) -> int:
     shas: dict[str, str] = {}
     for key, meta in REPOS.items():
-        commit = _gh_api_json(f"repos/{meta['slug']}/commits/HEAD")
-        shas[key] = str(commit.get("sha", "unknown"))[:12]
+        if update_pins or not meta.get("sha"):
+            commit = _gh_api_json(f"repos/{meta['slug']}/commits/HEAD")
+            shas[key] = str(commit.get("sha", "unknown"))[:12]
+        else:
+            shas[key] = meta["sha"]
         print(f"[pin] {key}: {meta['slug']} @ {shas[key]} ({meta['license']})")
 
     synced = 0
+    skipped = 0
     for rkey, rpath, lpath in MANIFEST:
         dest = SKILLS_DIR / lpath
+        if dest.exists() and dest.stat().st_size > 0 and not force and not update_pins:
+            skipped += 1
+            synced += 1
+            continue
         dest.parent.mkdir(parents=True, exist_ok=True)
         raw = _fetch_file_bytes(REPOS[rkey]["slug"], rpath, shas[rkey])
         dest.write_bytes(raw)
@@ -505,7 +779,10 @@ def run_sync() -> int:
         print(f"  [ok] {rkey}:{rpath} -> skills/{lpath} ({len(raw)} bytes)")
 
     _write_upstream_docs(shas, synced)
-    print(f"Synced {synced} upstream files and updated UPSTREAM.md & THIRD_PARTY_NOTICES.md.")
+    print(
+        f"Synced {synced - skipped} new/updated file(s) ({skipped} existing preserved, "
+        f"{synced} total) and updated UPSTREAM.md & THIRD_PARTY_NOTICES.md."
+    )
     return 0
 
 
@@ -549,8 +826,18 @@ def run_check() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true", help="Offline check only.")
+    parser.add_argument(
+        "--update-pins",
+        action="store_true",
+        help="Resolve latest HEAD commit SHAs instead of using pinned SHAs in REPOS.",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-download existing vendored files even if already present on disk.",
+    )
     args = parser.parse_args()
-    return run_check() if args.check else run_sync()
+    return run_check() if args.check else run_sync(update_pins=args.update_pins, force=args.force)
 
 
 if __name__ == "__main__":

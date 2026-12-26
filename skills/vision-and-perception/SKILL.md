@@ -18,6 +18,17 @@ Combines `robotics-agent-skills` `robot-perception`, Orchestra `segment-anything
 If `labloop.yaml` exists in the workspace, co-load **`research-pipeline`** (and co-load
 **`ml-training-distributed`** for neural network training).
 
+## Vendored References (Load on Demand)
+
+- **Robot Policy Perception:**
+  [pipeline-on-rah](references/policy-perception-pipeline.md) |
+  [real-stacks](references/policy-perception-real-stacks.md)
+- **Foundation Vision Models (SAM / CLIP / LLaVA):**
+  [sam-advanced-usage](references/sam-advanced-usage.md) |
+  [sam-troubleshooting](references/sam-troubleshooting.md) |
+  [clip-applications](references/clip-applications.md) |
+  [llava-training](references/llava-training.md)
+
 ## Mandatory Vision Checks & Diagnostics
 
 1. **Stratified Slice Metrics (`metrics.json -> slices`):** Never judge solely by aggregate mAP /

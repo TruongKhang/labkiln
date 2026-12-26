@@ -20,6 +20,12 @@ Combines ARIS `auto-review-loop` / `experiment-audit` / `integrity-forensics` an
   reviewer discipline (executor never acquits its own claims).
 - [acceptance-gate.md](references/acceptance-gate.md) — separating producer completion from
   verifier acceptance.
+- [review-scope-limits.md](references/review-scope-limits.md) — bounding reviewer authority and
+  preventing scope creep.
+- [taste-calibration.md](references/taste-calibration.md) — calibrating constructive vs. pedantic
+  critiques.
+- [cross-model-review.md](references/cross-model-review.md) — cross-family review protocol from
+  AutoSci.
 
 ## When to Trigger (Outer-Loop Only)
 

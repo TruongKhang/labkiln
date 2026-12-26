@@ -34,6 +34,13 @@ with Orchestra `18-multimodal/{openvla-oft,openpi,cosmos-policy}`.
   [failure-modes](references/il-failure-modes.md)
 - **Dataset QA:** [quality-checklist](references/data-quality-checklist.md) |
   [triage-and-report](references/data-triage-and-report.md)
+- **Orchestra VLA Recipes:**
+  [openpi-config-recipes](references/openpi-config-recipes.md) |
+  [openpi-pytorch-gotchas](references/openpi-pytorch-gotchas.md) |
+  [openpi-training-debugging](references/openpi-training-debugging.md) |
+  [openvla-oft-troubleshooting](references/openvla-oft-troubleshooting.md) |
+  [openvla-oft-libero](references/openvla-oft-libero.md) |
+  [cosmos-policy-libero](references/cosmos-policy-libero.md)
 
 ## Bilateral Routing & Non-Negotiable VLA Contracts
 
