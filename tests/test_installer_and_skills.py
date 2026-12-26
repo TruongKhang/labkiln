@@ -1,4 +1,4 @@
-"""Tests validating all 19 skills, YAML frontmatter, relative links, and multi-agent installer."""
+"""Tests validating all 22 skills, YAML frontmatter, relative links, and multi-agent installer."""
 
 from __future__ import annotations
 
@@ -25,6 +25,9 @@ EXPECTED_SKILLS = {
     "auto-review-audit",
     "trial-eval-and-report",
     "paper-writing",
+    "paper-figures",
+    "citation-and-claim-audit",
+    "rebuttal-and-revision",
     "ml-training-distributed",
     "vision-and-perception",
     "isaac-sim-lab",
@@ -36,8 +39,8 @@ EXPECTED_SKILLS = {
 }
 
 
-def test_all_19_skills_have_valid_frontmatter_and_no_broken_links() -> None:
-    assert len(EXPECTED_SKILLS) == 19
+def test_all_22_skills_have_valid_frontmatter_and_no_broken_links() -> None:
+    assert len(EXPECTED_SKILLS) == 22
     found = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir() and (p / "SKILL.md").exists()}
     assert found == EXPECTED_SKILLS
 
@@ -59,15 +62,42 @@ def test_installer_multi_agent_copy(tmp_path: Path) -> None:
     res = install_skills(
         tmp_path, targets=["antigravity", "claude", "codex", "cursor"], mode="copy"
     )
-    assert len(res["antigravity"]) == 19
-    assert len(res["claude"]) == 19
+    assert len(res["antigravity"]) == 22
+    assert len(res["claude"]) == 22
     assert (tmp_path / ".agents" / "skills" / "research-pipeline" / "SKILL.md").exists()
     assert (tmp_path / ".agents" / "skills" / "paper-writing" / "SKILL.md").exists()
     assert (
         tmp_path / ".agents" / "skills" / "paper-writing" / "scripts" / "build_paper_claims.py"
     ).exists()
+    assert (
+        tmp_path
+        / ".agents"
+        / "skills"
+        / "paper-writing"
+        / "references"
+        / "templates"
+        / "neurips2025.tex"
+    ).exists()
+    assert (tmp_path / ".agents" / "skills" / "paper-figures" / "SKILL.md").exists()
+    assert (
+        tmp_path / ".agents" / "skills" / "paper-figures" / "scripts" / "figure_renderer.py"
+    ).exists()
+    assert (tmp_path / ".agents" / "skills" / "citation-and-claim-audit" / "SKILL.md").exists()
+    assert (
+        tmp_path / ".agents" / "skills" / "citation-and-claim-audit" / "scripts" / "cx_verify.py"
+    ).exists()
+    assert (tmp_path / ".agents" / "skills" / "rebuttal-and-revision" / "SKILL.md").exists()
+    assert (
+        tmp_path
+        / ".agents"
+        / "skills"
+        / "ml-training-distributed"
+        / "references"
+        / "pytorch-fsdp2-tutorial.md"
+    ).exists()
     assert (tmp_path / ".claude" / "skills" / "isaac-sim-lab" / "SKILL.md").exists()
     assert (tmp_path / ".claude" / "skills" / "paper-writing" / "SKILL.md").exists()
+    assert (tmp_path / ".claude" / "skills" / "paper-figures" / "SKILL.md").exists()
     assert (tmp_path / "AGENTS.md").exists()
     assert (tmp_path / "CLAUDE.md").exists()
     assert (tmp_path / ".cursor" / "rules" / "labloop.mdc").exists()

@@ -1,7 +1,7 @@
 # Upstream Skill & Reference Attribution (`UPSTREAM.md`)
 
 Pinned MIT / Apache-2.0 upstream sources vendored and combined into `labloop`.
-Total vendored reference/script files: **69**.
+Total vendored reference/script files: **119**.
 
 | Key | Repository | License | Pinned Commit SHA |
 | :--- | :--- | :--- | :--- |
@@ -86,3 +86,53 @@ Total vendored reference/script files: **69**.
 | `robotics` | `skills/rig-onboarding/references/stacks.md` | `ros2-bringup/references/stacks.md` |
 | `robotics` | `skills/physical-safety-protocol/references/asking.md` | `physical-safety-protocol/references/asking.md` |
 | `robotics` | `skills/physical-safety-protocol/references/stacks.md` | `physical-safety-protocol/references/stacks.md` |
+| `orchestra` | `20-ml-paper-writing/academic-plotting/references/data-visualization.md` | `paper-figures/references/data-visualization.md` |
+| `orchestra` | `20-ml-paper-writing/academic-plotting/references/diagram-generation.md` | `paper-figures/references/diagram-generation.md` |
+| `orchestra` | `20-ml-paper-writing/academic-plotting/references/style-guide.md` | `paper-figures/references/style-guide.md` |
+| `aris` | `skills/figure-spec/scripts/figure_renderer.py` | `paper-figures/scripts/figure_renderer.py` |
+| `aris` | `skills/citation-crosscheck/scripts/cx_verify.py` | `citation-and-claim-audit/scripts/cx_verify.py` |
+| `aris` | `skills/shared-references/citation-discipline.md` | `citation-and-claim-audit/references/citation-discipline.md` |
+| `aris` | `skills/shared-references/evidence-precheck.md` | `citation-and-claim-audit/references/evidence-precheck.md` |
+| `autosci` | `i18n/en/shared-references/citation-verification.md` | `citation-and-claim-audit/references/citation-verification.md` |
+| `orchestra` | `20-ml-paper-writing/ml-paper-writing/references/citation-workflow.md` | `citation-and-claim-audit/references/citation-workflow.md` |
+| `orchestra` | `20-ml-paper-writing/ml-paper-writing/references/reviewer-guidelines.md` | `rebuttal-and-revision/references/reviewer-guidelines.md` |
+| `aris` | `skills/rebuttal/SKILL.md` | `rebuttal-and-revision/references/aris-rebuttal-guide.md` |
+| `autosci` | `i18n/en/skills/rebuttal/SKILL.md` | `rebuttal-and-revision/references/autosci-rebuttal-guide.md` |
+| `orchestra` | `20-ml-paper-writing/ml-paper-writing/references/writing-guide.md` | `paper-writing/references/writing-guide.md` |
+| `orchestra` | `20-ml-paper-writing/ml-paper-writing/references/checklists.md` | `paper-writing/references/checklists.md` |
+| `orchestra` | `20-ml-paper-writing/ml-paper-writing/references/reviewer-guidelines.md` | `paper-writing/references/reviewer-guidelines.md` |
+| `orchestra` | `20-ml-paper-writing/ml-paper-writing/references/sources.md` | `paper-writing/references/sources.md` |
+| `orchestra` | `20-ml-paper-writing/systems-paper-writing/references/section-blueprints.md` | `paper-writing/references/systems-section-blueprints.md` |
+| `aris` | `skills/shared-references/writing-principles.md` | `paper-writing/references/writing-principles.md` |
+| `aris` | `skills/shared-references/venue-checklists.md` | `paper-writing/references/venue-checklists.md` |
+| `autosci` | `i18n/en/shared-references/academic-writing.md` | `paper-writing/references/academic-writing.md` |
+| `aris` | `skills/paper-write/templates/neurips2025.tex` | `paper-writing/references/templates/neurips2025.tex` |
+| `aris` | `skills/paper-write/templates/iclr2026.tex` | `paper-writing/references/templates/iclr2026.tex` |
+| `aris` | `skills/paper-write/templates/icml2025.tex` | `paper-writing/references/templates/icml2025.tex` |
+| `aris` | `skills/paper-write/templates/ieee_conference.tex` | `paper-writing/references/templates/ieee_conference.tex` |
+| `aris` | `skills/paper-write/templates/math_commands.tex` | `paper-writing/references/templates/math_commands.tex` |
+| `aris` | `skills/shared-references/fan-out-pattern.md` | `research-pipeline/references/fan-out-pattern.md` |
+| `aris` | `skills/shared-references/review-scope-limits.md` | `auto-review-audit/references/review-scope-limits.md` |
+| `aris` | `skills/shared-references/taste-calibration.md` | `auto-review-audit/references/taste-calibration.md` |
+| `autosci` | `i18n/en/shared-references/cross-model-review.md` | `auto-review-audit/references/cross-model-review.md` |
+| `orchestra` | `10-optimization/ml-training-recipes/references/architecture.md` | `ml-training-distributed/references/recipes-architecture.md` |
+| `orchestra` | `10-optimization/ml-training-recipes/references/experiment-loop.md` | `ml-training-distributed/references/recipes-experiment-loop.md` |
+| `orchestra` | `10-optimization/ml-training-recipes/references/optimizers.md` | `ml-training-distributed/references/recipes-optimizers.md` |
+| `orchestra` | `10-optimization/ml-training-recipes/references/scaling-and-selection.md` | `ml-training-distributed/references/recipes-scaling-and-selection.md` |
+| `orchestra` | `08-distributed-training/pytorch-fsdp2/references/pytorch_fsdp2_tutorial.md` | `ml-training-distributed/references/pytorch-fsdp2-tutorial.md` |
+| `orchestra` | `08-distributed-training/pytorch-fsdp2/references/pytorch_dcp_overview.md` | `ml-training-distributed/references/pytorch-dcp-overview.md` |
+| `orchestra` | `08-distributed-training/pytorch-fsdp2/references/pytorch_ddp_notes.md` | `ml-training-distributed/references/pytorch-ddp-notes.md` |
+| `orchestra` | `08-distributed-training/accelerate/references/performance.md` | `ml-training-distributed/references/accelerate-performance.md` |
+| `orchestra` | `10-optimization/flash-attention/references/transformers-integration.md` | `ml-training-distributed/references/flash-attention-transformers.md` |
+| `robotics` | `skills/policy-perception/references/pipeline-on-rah.md` | `vision-and-perception/references/policy-perception-pipeline.md` |
+| `robotics` | `skills/policy-perception/references/real-stacks.md` | `vision-and-perception/references/policy-perception-real-stacks.md` |
+| `orchestra` | `18-multimodal/segment-anything/references/advanced-usage.md` | `vision-and-perception/references/sam-advanced-usage.md` |
+| `orchestra` | `18-multimodal/segment-anything/references/troubleshooting.md` | `vision-and-perception/references/sam-troubleshooting.md` |
+| `orchestra` | `18-multimodal/clip/references/applications.md` | `vision-and-perception/references/clip-applications.md` |
+| `orchestra` | `18-multimodal/llava/references/training.md` | `vision-and-perception/references/llava-training.md` |
+| `orchestra` | `18-multimodal/openpi/references/config-recipes.md` | `lerobot-imitation-vla/references/openpi-config-recipes.md` |
+| `orchestra` | `18-multimodal/openpi/references/pytorch-gotchas.md` | `lerobot-imitation-vla/references/openpi-pytorch-gotchas.md` |
+| `orchestra` | `18-multimodal/openpi/references/training-debugging.md` | `lerobot-imitation-vla/references/openpi-training-debugging.md` |
+| `orchestra` | `18-multimodal/openvla-oft/references/config-troubleshooting.md` | `lerobot-imitation-vla/references/openvla-oft-troubleshooting.md` |
+| `orchestra` | `18-multimodal/openvla-oft/references/libero-workflow.md` | `lerobot-imitation-vla/references/openvla-oft-libero.md` |
+| `orchestra` | `18-multimodal/cosmos-policy/references/libero-commands.md` | `lerobot-imitation-vla/references/cosmos-policy-libero.md` |

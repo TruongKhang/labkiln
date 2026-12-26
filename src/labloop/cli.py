@@ -1129,7 +1129,7 @@ def install_skills_cmd(
     targets: Annotated[str, typer.Option("--targets")] = "antigravity,claude",
     mode: Annotated[str, typer.Option("--mode", help="copy | symlink")] = "copy",
 ) -> None:
-    """Install all 19 portable skills into Antigravity, Claude Code, Codex, or Cursor."""
+    """Install all 22 portable skills into Antigravity, Claude Code, Codex, or Cursor."""
     result = install_skills(dest, targets=targets.split(","), mode=mode)
     for tgt, names in result.items():
         console.print(f"[green]{tgt}:[/green] installed {len(names)} skill(s) via {mode}.")

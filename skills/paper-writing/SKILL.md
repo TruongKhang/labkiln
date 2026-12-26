@@ -12,12 +12,35 @@ description: >-
 Transforms verified `labloop` research artifacts into a publication-ready manuscript with zero
 fabricated numbers, strict dev-vs-held-out honesty, and fresh-context cross-model acceptance.
 
-## Helper Script
+## Helper Script & Vendored References (Load on Demand)
 
 - [build_paper_claims.py](scripts/build_paper_claims.py) — dependency-free builder that reads
   `research_tree.json`, `problem_state.yaml`, `experiments/*/runs/*/metrics.json`,
   `sentinel_report.json`, and `.labloop/safety_tokens/*.json` to generate `paper/claims.md`
   formatted for deterministic `labloop audit` verification.
+- **Writing Guides & Checklists:**
+  [writing-guide.md](references/writing-guide.md) |
+  [writing-principles.md](references/writing-principles.md) |
+  [academic-writing.md](references/academic-writing.md) |
+  [systems-section-blueprints.md](references/systems-section-blueprints.md) |
+  [checklists.md](references/checklists.md) |
+  [venue-checklists.md](references/venue-checklists.md) |
+  [reviewer-guidelines.md](references/reviewer-guidelines.md) |
+  [sources.md](references/sources.md)
+- **LaTeX Venue Starters:**
+  [neurips2025.tex](references/templates/neurips2025.tex) |
+  [iclr2026.tex](references/templates/iclr2026.tex) |
+  [icml2025.tex](references/templates/icml2025.tex) |
+  [ieee_conference.tex](references/templates/ieee_conference.tex) |
+  [math_commands.tex](references/templates/math_commands.tex)
+
+### Companion Publication-Pipeline Skills
+
+- **`paper-figures`** — code-rendered plots, Pareto/CI charts, and diagrams in `paper/figures/`.
+- **`citation-and-claim-audit`** — independent bibliography verification (`cx_verify.py`) and
+  `labloop audit` grounding gate.
+- **`rebuttal-and-revision`** — reviewer critique matrix, bounded `VERIFY` probes, and
+  point-by-point rebuttals.
 
 ## Entry & Transition Criteria (Mandatory Before Drafting)
 
@@ -71,13 +94,14 @@ Accelerate drafting safely without corrupting workspace state:
     `reports/research_report.md`, `metrics.json`).
   - Worker 4: `paper/sections/04_limitations_and_conclusion.md` (reads `paper/claims.md`,
     `wiki/lessons.yaml`, negative results).
-  - Worker 5: Figure/table generator writing `paper/figures/*`.
+  - Worker 5: Figure/table generator (**`paper-figures`**) writing `paper/figures/*`.
 - **Single-Writer Coordinator Reduce:** Merge `paper/sections/*.md` into `paper/draft.md`, verify
   all `[H###/run_id] key=value` citations stay intact, and optionally export `paper/main.tex` +
-  `paper/refs.bib` from `wiki/papers/`.
+  `paper/refs.bib` from `wiki/papers/` and `references/templates/`.
 
 ### Step 4: Mandatory Grounding & Cross-Model Acceptance Gate
-Classify stop gates strictly per **`auto-review-audit`** (`acceptance-gate.md`):
+Classify stop gates strictly per **`auto-review-audit`** (`acceptance-gate.md`) and invoke
+**`citation-and-claim-audit`** independently:
 1. **Type-A Deterministic Gate (Mandatory Pass):**
    ```powershell
    labloop audit paper/claims.md
@@ -93,6 +117,7 @@ Classify stop gates strictly per **`auto-review-audit`** (`acceptance-gate.md`):
    - Every quantitative claim is strictly scoped to its `SIM_VALIDATED` vs real-robot regime.
    - No overclaiming beyond held-out splits, seeds, or verified baselines/ablations.
    - Limitations, safety stops, and negative/dropped directions are reported honestly.
+   - Route any follow-up critiques or requested ablations through **`rebuttal-and-revision`**.
 
 See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for the full end-to-end lifecycle
 diagram connecting `research-pipeline`, `trial-eval-and-report`, and `paper-writing`.

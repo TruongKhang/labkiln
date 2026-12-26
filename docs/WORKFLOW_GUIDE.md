@@ -1,6 +1,6 @@
 # LabLoop End-to-End Research & Paper-Writing Workflow Guide
 
-This guide explains how to operate `labloop`'s **19-skill suite** (**11 core skills + 8 composable domain mixins**) across the full scientific lifecycle—from workspace initialization and baseline anchoring (`H000`) through literature discovery, idea ranking, experiment execution, failure forensics, early idea dropping and backtracking, statistical reporting, and grounded paper writing.
+This guide explains how to operate `labloop`'s **22-skill suite** (**14 core skills [10 research loop + 4 publication pipeline] + 8 composable domain mixins**) across the full scientific lifecycle—from workspace initialization and baseline anchoring (`H000`) through literature discovery, idea ranking, experiment execution, failure forensics, early idea dropping and backtracking, statistical reporting, grounded paper writing, figures, citation auditing, and rebuttals.
 
 ---
 
@@ -21,7 +21,7 @@ This guide explains how to operate `labloop`'s **19-skill suite** (**11 core ski
 
 ## 2. Setup & Domain Mixin Routing
 
-Initialize a workspace, verify environment health, and install the 19 skills into your agent workspace (Antigravity, Claude Code, Codex, or Cursor):
+Initialize a workspace, verify environment health, and install the 22 skills into your agent workspace (Antigravity, Claude Code, Codex, or Cursor):
 
 ```powershell
 labloop init --root path\to\project --domains dl_training,computer_vision --mode hybrid --goal "..." --metric primary_metric
@@ -293,9 +293,9 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
 
 ---
 
-## 9. Stage 6: Transition to Paper Writing
+## 9. Stage 6: Transition to Paper Writing & Publication Pipeline
 
-**Skill:** `paper-writing`
+**Skills:** `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `rebuttal-and-revision`
 
 ### Exact Entry Criteria (All Must Hold)
 1. `labloop next --json` returns `SYNTHESIZE_REPORT` (a `VALIDATED` hypothesis has reached or surpassed goal metrics with passing multi-seed Tier-2 runs).
@@ -303,7 +303,7 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
 3. Outer-loop `labloop review <H###>` passed with `verdict: "ready"` and `score >= reviewer.min_score`.
 4. `labloop audit reports/research_report.md` exited `0`.
 
-### Paper-Writing Workflow
+### Publication Workflow
 
 1. **Build Grounded Claim-to-Evidence Matrix (`paper/claims.md`):**
    ```powershell
@@ -311,17 +311,18 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
    labloop audit paper/claims.md
    ```
    Every claim row embeds `[H###/run_id] metric_key=value` directly verified against raw `experiments/<H###>/runs/<run_id>/metrics.json` and enforces `SIM_VALIDATED` vs. `HARDWARE_VALIDATED`.
-2. **Draft Section Outline (`paper/outline.md`):**
-   Map claims from `paper/claims.md` and figures/tables to Abstract, Introduction, Related Work (`wiki/papers/`), Method (`experiments/<H###>/protocol.md` + git commit), Experiments & Ablations, and Limitations / Safety Scope.
+2. **Draft Section Outline (`paper/outline.md`) & Generate Figures (`paper-figures`):**
+   Map claims from `paper/claims.md` and figures/tables to Abstract, Introduction, Related Work (`wiki/papers/`), Method (`experiments/<H###>/protocol.md` + git commit), Experiments & Ablations, and Limitations / Safety Scope. Render vector/high-DPI figures directly from raw `metrics.json` into `paper/figures/` and visually inspect every PNG preview.
 3. **Draft Sections & Assemble Manuscript (`paper/sections/*.md` -> `paper/draft.md`):**
-   Draft sections (optionally in parallel, see Section 10) while preserving exact `[H###/run_id] key=value` provenance on every experimental number line. Optionally export LaTeX (`paper/main.tex`, `paper/refs.bib`) from the audited Markdown draft without altering any metric value.
-4. **Deterministic Claim Audit (Mandatory):**
+   Draft sections (optionally in parallel, see Section 10) while preserving exact `[H###/run_id] key=value` provenance on every experimental number line. Optionally export LaTeX (`paper/main.tex`, `paper/refs.bib`) from the audited Markdown draft and `skills/paper-writing/references/templates/` without altering any metric value.
+4. **Independent Citation & Claim Audit (`citation-and-claim-audit`):**
+   Run in a fresh context separate from the drafter: verify `refs.bib` entries against external metadata (`cx_verify.py` + `wiki/papers/`) and pass deterministic audits:
    ```powershell
    labloop audit paper/claims.md
    labloop audit paper/draft.md
    ```
-5. **Fresh-Context Cross-Model Type-B Paper Review:**
-   In accordance with `auto-review-audit/references/acceptance-gate.md`, run an independent fresh-context cross-model review over `paper/draft.md` and `paper/claims.md` checking claim-to-evidence alignment, overclaiming (`SIM_VALIDATED` vs `HARDWARE_VALIDATED`), baseline/ablation fairness, and honest limitations before marking the manuscript submission-ready.
+5. **Fresh-Context Cross-Model Type-B Paper Review & Rebuttal (`rebuttal-and-revision`):**
+   In accordance with `auto-review-audit/references/acceptance-gate.md`, run an independent fresh-context cross-model review over `paper/draft.md` and `paper/claims.md` checking claim-to-evidence alignment, overclaiming (`SIM_VALIDATED` vs `HARDWARE_VALIDATED`), baseline/ablation fairness, and honest limitations. Route any requested experiments back into `labloop` as bounded `VERIFY` probes, draft point-by-point responses (`paper/rebuttal.md`), and re-audit before marking submission-ready.
 
 ---
 
@@ -338,7 +339,7 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
 | **Novelty & Kill-Arg (`novelty-and-rank`)** | `N` workers partitioned by disjoint `I###` IDs | `idea_pool.json`, `wiki/papers/` | `.labloop/scratch/audit_<I###>.json` | Coordinator sequentially runs `labloop idea score`, `labloop idea eliminate`, blind `labloop idea match`, `labloop idea rank`. |
 | **Tier-0 / Fork-and-Flush (`experiment-plan`, `experiment-bridge`)** | `K` workers in **disjoint git worktrees** (`git worktree add`) for Top-K pilots or `50% random + 50% guided` Fork-and-Flush | `H000` anchor, `protocol.md` (or pivot brief for Fork-and-Flush) | Separate `labloop/hyp-<id>` branch commits + `experiments/<H###>/runs/<run_id>/` | Parallel GPU runs require disjoint GPUs/targets (otherwise serialize GPU launch); Coordinator serializes `labloop gate`, `labloop decide`, `research_tree.json`, `ledger.jsonl`. |
 | **Review (`auto-review-audit`)** | Fresh-context cross-model reviewer (while unrelated work or other seeds run) | `.labloop/reviews/<H###>_review_request.md` ONLY (zero executor chat history) | JSON verdict file | Coordinator validates/records via `labloop review <H###> --record-json <file>`, then runs `labloop decide <H###>`. |
-| **Paper Drafting (`paper-writing`)** | Section drafters (`01_intro`..`05_limits`) + Figure/Table builder | `paper/claims.md`, `paper/outline.md`, `metrics.json` | Disjoint `paper/sections/*.md`, `paper/figures/*` | Coordinator merges `paper/draft.md`, runs `labloop audit`, spawns fresh-context cross-model paper reviewer. |
+| **Paper Drafting (`paper-writing`, `paper-figures`, `citation-and-claim-audit`)** | Section drafters (`01_intro`..`05_limits`) + Figure/Table builder + Independent Citation Auditor | `paper/claims.md`, `paper/outline.md`, `metrics.json`, `paper/refs.bib` | Disjoint `paper/sections/*.md`, `paper/figures/*`, audit report | Coordinator merges `paper/draft.md`, runs `labloop audit`, spawns fresh-context cross-model paper reviewer (`rebuttal-and-revision` for follow-ups). |
 
 ### Non-Negotiable Synchronization Invariants
 
@@ -360,4 +361,4 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
 | **Execution & Triage** | `experiment-bridge`, `failure-repair` | `labloop run`, `labloop sentinel [--live]`, `labloop logs / pull / abort`, `skills/failure-repair/scripts/triage_run.py` | `experiments/<H###>/runs/<run_id>/`, `live_metrics.jsonl`, `metrics.json`, `sentinel_report.json` |
 | **Review, Drop & Pivot** | `auto-review-audit`, `research-pipeline` | `labloop review [--record-json]`, `labloop decide [--falsified]`, `labloop hyp drop --reason-type ...`, `labloop next --json` | `.labloop/reviews/`, `.labloop/advisor/<H###>_pivot_brief.md`, `wiki/lessons.yaml`, `.labloop/ledger.jsonl` |
 | **Stats & Report** | `trial-eval-and-report` | `skills/trial-eval-and-report/scripts/trial_stats.py`, `skills/trial-eval-and-report/scripts/build_report_skeleton.py`, `labloop safety-approve`, `labloop audit` | `reports/research_report.md`, `wiki/findings.md`, `.labloop/safety_tokens/` |
-| **Paper Writing** | `paper-writing` | `skills/paper-writing/scripts/build_paper_claims.py`, `labloop audit paper/claims.md`, `labloop audit paper/draft.md` | `paper/claims.md`, `paper/outline.md`, `paper/sections/*.md`, `paper/draft.md` |
+| **Paper Writing** | `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `rebuttal-and-revision` | `skills/paper-writing/scripts/build_paper_claims.py`, `skills/paper-figures/scripts/figure_renderer.py`, `skills/citation-and-claim-audit/scripts/cx_verify.py`, `labloop audit` | `paper/claims.md`, `paper/outline.md`, `paper/sections/*.md`, `paper/figures/*`, `paper/draft.md`, `paper/rebuttal.md` |

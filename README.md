@@ -1,8 +1,8 @@
 # labloop
 
-Idea-in-the-loop research harness and portable **19-skill** agent suite for **Machine Learning, Computer Vision, and Robotics**.
+Idea-in-the-loop research harness and portable **22-skill** agent suite for **Machine Learning, Computer Vision, and Robotics**.
 
-`labloop` pairs a deterministic Python 3.12 state-machine CLI with 19 progressive-disclosure `SKILL.md` packages (**11 core skills + 8 composable domain mixins**) selected, vendored, and combined from 7 permissive (`MIT` / `Apache-2.0`) upstream repositories (see [`UPSTREAM.md`](UPSTREAM.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
+`labloop` pairs a deterministic Python 3.12 state-machine CLI with 22 progressive-disclosure `SKILL.md` packages (**14 core skills [10 research loop + 4 publication pipeline] + 8 composable domain mixins**) backed by **119 vendored upstream reference/script files** from 7 permissive (`MIT` / `Apache-2.0`) upstream repositories (see [`UPSTREAM.md`](UPSTREAM.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
 
 > **Start Here:** See [`docs/WORKFLOW_GUIDE.md`](docs/WORKFLOW_GUIDE.md) for the step-by-step lifecycle guide (baseline → literature/ideation → planning → execution → early dropping & backtracking → parallel sub-agents → statistical report → grounded paper writing) and [`AGENTS.md`](AGENTS.md) for the agent operating contract.
 
@@ -51,7 +51,7 @@ uv run labloop init \
 # Check Python, Git, CUDA/nvidia-smi, SSH/sync, and workspace health
 uv run labloop doctor --root path/to/my-project
 
-# Install all 19 skills into a target repo (copy or symlink)
+# Install all 22 skills into a target repo (copy or symlink)
 # Writes .agents/skills/ (antigravity/codex/cursor), .claude/skills/ (claude),
 # plus pointer blocks in AGENTS.md, CLAUDE.md, and .cursor/rules/labloop.mdc
 uv run labloop install-skills --dest path/to/my-project --targets antigravity,claude --mode copy
@@ -80,15 +80,15 @@ uv run labloop next --root path/to/my-project --json
 | `labloop decide <hyp_id>` | Evaluate `PROCEED / REFINE / VERIFY / PIVOT / ESCALATE_HUMAN` + Fork-and-Flush brief |
 | `labloop safety-approve <hyp_id> <run_id>` | Interactive human safety sign-off token for ROS 2 / real-robot runs |
 | `labloop audit <markdown_file>` | Anti-fabrication verifier checking cited `[H###/run_id] key=value` claims against `metrics.json` |
-| `labloop install-skills` | Copy or symlink all 19 skills + `references/` + `scripts/` into agent workspaces |
+| `labloop install-skills` | Copy or symlink all 22 skills + `references/` + `scripts/` into agent workspaces |
 
-## 19-Skill Suite
+## 22-Skill Suite
 
-### Core Research Loop & Paper-Writing Skills (11)
+### Core Research Loop & Publication Pipeline Skills (14)
 
 | Skill | Role | Bundled Helper Script(s) |
 | :--- | :--- | :--- |
-| [`research-pipeline`](skills/research-pipeline/SKILL.md) | Two-loop orchestrator driving `labloop next --json`, autonomy modes, and Fork-and-Flush pivots | — |
+| [`research-pipeline`](skills/research-pipeline/SKILL.md) | Two-loop orchestrator driving `labloop next --json`, autonomy modes, fan-out parallelism, and Fork-and-Flush pivots | — |
 | [`research-wiki`](skills/research-wiki/SKILL.md) | Persistent `wiki/` memory, typed graph edges, maturity scaling, and `query_pack.md` compression | — |
 | [`research-lit`](skills/research-lit/SKILL.md) | Multi-source literature discovery, deduplication, and `wiki/gap_map.md` ingestion | — |
 | [`idea-discovery`](skills/idea-discovery/SKILL.md) | Bottleneck-grounded dual-model brainstorming and mechanistic `H0/H1` proposals | — |
@@ -98,7 +98,10 @@ uv run labloop next --root path/to/my-project --json
 | [`failure-repair`](skills/failure-repair/SKILL.md) | 3-way triage separating `INFRA_ERROR`/`INVALID_HARNESS` from scientific falsification | [`triage_run.py`](skills/failure-repair/scripts/triage_run.py) |
 | [`auto-review-audit`](skills/auto-review-audit/SKILL.md) | Fresh-context cross-model review, integrity auditing, and outer-loop `PROCEED`/`PIVOT` gates | — |
 | [`trial-eval-and-report`](skills/trial-eval-and-report/SKILL.md) | Wilson 95% CIs, paired McNemar tests, IQM stats, and audited `reports/research_report.md` | [`trial_stats.py`](skills/trial-eval-and-report/scripts/trial_stats.py), [`build_report_skeleton.py`](skills/trial-eval-and-report/scripts/build_report_skeleton.py) |
-| [`paper-writing`](skills/paper-writing/SKILL.md) | Markdown-first manuscript pipeline (`claims.md` → `outline.md` → `sections/*.md` → `draft.md`, optional LaTeX) with `labloop audit` + cross-model review | [`build_paper_claims.py`](skills/paper-writing/scripts/build_paper_claims.py) |
+| [`paper-writing`](skills/paper-writing/SKILL.md) | Markdown-first manuscript pipeline (`claims.md` → `outline.md` → `sections/*.md` → `draft.md`, LaTeX venue starters) | [`build_paper_claims.py`](skills/paper-writing/scripts/build_paper_claims.py) |
+| [`paper-figures`](skills/paper-figures/SKILL.md) | Code-rendered plots, Pareto/CI charts, stage funnels, and architecture diagrams in `paper/figures/` | [`figure_renderer.py`](skills/paper-figures/scripts/figure_renderer.py) |
+| [`citation-and-claim-audit`](skills/citation-and-claim-audit/SKILL.md) | Independent BibTeX/DOI/arXiv verification and `labloop audit` paper-to-evidence grounding gate | [`cx_verify.py`](skills/citation-and-claim-audit/scripts/cx_verify.py) |
+| [`rebuttal-and-revision`](skills/rebuttal-and-revision/SKILL.md) | Reviewer critique matrix, bounded `VERIFY` probes, point-by-point rebuttals, and revision diffs | — |
 
 ### Composable Domain Mixins (8)
 
@@ -134,7 +137,7 @@ Ready-to-copy `labloop.yaml` presets in `templates/examples/`:
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs **`Lint & Skills`** (Python 3.12) and **`Regression Tests`** (Python 3.11 & 3.12 matrix with `pytest -v` + a live CLI smoke check) on every PR to `main`:
 
 ```bash
-# 1. Verify all 69 vendored upstream files and all 19 SKILL.md relative links
+# 1. Verify all 119 vendored upstream files and all 22 SKILL.md relative links
 uv run python scripts/sync_upstream_skills.py --check
 
 # 2. Lint source, tests, templates, scripts, and standalone skill helper scripts

@@ -17,6 +17,21 @@ Combines Orchestra `ml-training-recipes`, `flash-attention`, `pytorch-lightning`
 If `labloop.yaml` exists in the workspace, co-load **`research-pipeline`** so experiments pass
 through `labloop gate`, Git branch isolation, `labloop sentinel`, and `labloop decide`.
 
+## Vendored References (Load on Demand)
+
+- **Training Recipes:**
+  [architecture](references/recipes-architecture.md) |
+  [experiment-loop](references/recipes-experiment-loop.md) |
+  [optimizers](references/recipes-optimizers.md) |
+  [scaling-and-selection](references/recipes-scaling-and-selection.md)
+- **Distributed & Checkpointing:**
+  [pytorch-fsdp2](references/pytorch-fsdp2-tutorial.md) |
+  [pytorch-dcp](references/pytorch-dcp-overview.md) |
+  [pytorch-ddp](references/pytorch-ddp-notes.md) |
+  [accelerate-performance](references/accelerate-performance.md)
+- **Attention Kernels:**
+  [flash-attention-transformers](references/flash-attention-transformers.md)
+
 ## Mandatory Tier-0 Mechanistic Checks (Before Multi-Hour Runs)
 
 1. **Single-Batch Overfit Probe:** Verify loss drives toward `0` on 4–16 samples and report

@@ -22,6 +22,8 @@ Combines the best operational contracts from ARIS `research-pipeline`, Orchestra
   `accepted` stages.
 - [fork-and-flush.md](references/fork-and-flush.md) — `50% random + 50% guided` fresh-context
   basin-escape protocol.
+- [fan-out-pattern.md](references/fan-out-pattern.md) — parallel sub-agent fan-out/fan-in
+  orchestration with graceful fallback and single-writer verification.
 
 ## Mandatory Bilateral Domain Routing
 
@@ -60,7 +62,7 @@ Execute **strictly** the returned action:
 | `OUTER_REVIEW` | Activate **`auto-review-audit`** (`labloop review` + `labloop decide`). |
 | `OUTER_PIVOT_FLUSH` | Spawn a **fresh zero-context subagent** (or new session) seeded ONLY with `.labloop/advisor/<hyp>_pivot_brief.md`, `problem_state.yaml`, `idea_pool.json`, and `wiki/lessons.yaml` (see [fork-and-flush.md](references/fork-and-flush.md)). |
 | `AWAITING_HARDWARE` | Park cleanly. Emit Hardware Readiness Packet path and wait for human `labloop safety-approve`. |
-| `SYNTHESIZE_REPORT` | Activate **`trial-eval-and-report`**, pass `labloop audit reports/research_report.md`, then transition to **`paper-writing`**. |
+| `SYNTHESIZE_REPORT` | Activate **`trial-eval-and-report`**, pass `labloop audit reports/research_report.md`, then run the 4-skill publication pipeline (**`paper-writing`** + **`paper-figures`** + **`citation-and-claim-audit`** + **`rebuttal-and-revision`**). |
 | `HARD_STOP` | Stop immediately and report exact circuit breaker (`stale_count`, `infra_circuit_breaker`, or budget). |
 
 ## Autonomy Mode Discipline
