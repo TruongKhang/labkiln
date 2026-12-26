@@ -29,3 +29,12 @@ This repository uses **`labloop`** for idea-in-the-loop ML, Computer Vision, and
   - `ros2_real` → `ros2-bringup` + `physical-safety-protocol`
 - Core stage skills: `research-wiki`, `research-lit`, `idea-discovery`, `novelty-and-rank`, `experiment-plan`, `experiment-bridge`, `failure-repair`, `auto-review-audit`, `trial-eval-and-report`, `paper-writing`.
 - End-to-end lifecycle & parallel playbook: [`docs/WORKFLOW_GUIDE.md`](docs/WORKFLOW_GUIDE.md).
+
+## Repository Development & Git/PR Workflow
+
+When developing features, bug fixes, docs, or improvements in this repository (see [`CONTRIBUTING.md`](CONTRIBUTING.md)):
+
+1. **Always branch from up-to-date `main`.** Run `git checkout main && git pull --ff-only origin main && git checkout -b <type>/<slug>` (`feat/`, `fix/`, `docs/`, `chore/`). Never commit or push directly to `main`.
+2. **Implement, review, then open a PR.** Complete the implementation, run a thorough code review of `git diff` (correctness, edge cases, no unintended edits, vendored upstream files untouched), and pass local checks before opening a pull request.
+3. **Require green CI & regression tests.** Verify all GitHub Actions jobs pass (`Lint & Skills`, `Regression Tests (Python 3.11)`, `Regression Tests (Python 3.12)` including the CLI smoke check). Fix any failures on the feature branch and push before merging.
+4. **Squash-and-merge & clean up branches.** Merge PRs using **squash-and-merge** only (`gh pr merge <num> --squash --delete-branch`), ensure the remote and local feature branches are deleted after merge (`git branch -D <branch>` if still present locally), and fast-forward local `main`.

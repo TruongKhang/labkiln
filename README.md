@@ -131,7 +131,7 @@ Ready-to-copy `labloop.yaml` presets in `templates/examples/`:
 
 ## Development, Verification & CI
 
-GitHub Actions (`.github/workflows/ci.yml`) runs these three checks on `ubuntu-latest` with Python 3.12 via `uv`:
+GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs **`Lint & Skills`** (Python 3.12) and **`Regression Tests`** (Python 3.11 & 3.12 matrix with `pytest -v` + a live CLI smoke check) on every PR to `main`:
 
 ```bash
 # 1. Verify all 69 vendored upstream files and all 19 SKILL.md relative links
@@ -150,6 +150,7 @@ uv run pytest -v
 ## Documentation & Licensing
 
 - [`docs/WORKFLOW_GUIDE.md`](docs/WORKFLOW_GUIDE.md) — End-to-end research loop, early drop, parallel sub-agent, and paper-writing playbook
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — Branch, code review, PR, CI/regression, squash-and-merge, and branch cleanup workflow
 - [`AGENTS.md`](AGENTS.md) — Agent operating contract and core invariants
 - [`UPSTREAM.md`](UPSTREAM.md) — Commit-SHA pins and file mapping across the 7 upstream repositories
 - [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) — Upstream attributions and licenses
