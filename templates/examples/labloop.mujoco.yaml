@@ -1,0 +1,36 @@
+project_name: "mujoco-mjx-manipulation"
+domains:
+  - physics_sim
+  - rl_control
+autonomy_mode: hybrid
+hitl_gates:
+  - ideation
+  - pivot
+metrics:
+  primary:
+    name: eval_success_rate
+    direction: maximize
+    goal: 0.90
+    min_delta: 0.02
+  pareto:
+    - name: sim_steps_per_sec
+      direction: maximize
+budgets:
+  tier0_timeout_sec: 300
+  tier1_timeout_sec: 3600
+  tier2_timeout_sec: 10800
+  warmup_grace_sec: 240
+  min_eval_episodes: 50
+  min_tier2_seeds: 3
+  max_total_gpu_hours: 20.0
+compute:
+  default_target: local
+  targets:
+    local:
+      type: local
+      python_cmd: uv run python
+reviewer:
+  mode: packet
+  min_score: 6.5
+safety:
+  allow_hardware_execution: false

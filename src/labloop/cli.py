@@ -1,0 +1,882 @@
+"""Typer CLI entrypoint for LabLoop."""
+
+from __future__ import annotations
+
+import shutil
+import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Annotated
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from labloop import __version__
+from labloop.audit import audit_markdown_claims
+from labloop.decision import compute_next_action, evaluate_decision
+from labloop.gate import evaluate_gate
+from labloop.git_ops import is_git_repo
+from labloop.ideas import (
+    eliminate_idea,
+    promote_ideas,
+    propose_idea,
+    record_pairwise_match,
+    rerank_idea_pool,
+)
+from labloop.installer import install_skills
+from labloop.models import (
+    AutonomyMode,
+    BeliefUpdate,
+    Bottleneck,
+    BottleneckStatus,
+    DomainType,
+    IdeaRubricScores,
+    SentinelStatus,
+)
+from labloop.review import run_review
+from labloop.runners.base import JobState, RunSpec, list_job_records, load_job_record
+from labloop.runners.local import abort_local, query_nvidia_smi_vram_mb, reconcile_local, run_local
+from labloop.runners.ssh import (
+    abort_ssh,
+    choose_sync_mode,
+    poll_ssh_status,
+    pull_ssh_artifacts,
+    run_ssh,
+    tail_ssh_logs,
+)
+from labloop.sentinel.ros2_safety import issue_safety_token, verify_hardware_safety
+from labloop.sentinel.runner import run_sentinel
+from labloop.state import (
+    WorkspacePaths,
+    find_run_dir,
+    init_workspace,
+    load_config,
+    load_idea_pool,
+    load_ledger,
+    load_lessons,
+    load_metrics,
+    load_problem_state,
+    load_tree,
+    save_idea_pool,
+    save_problem_state,
+    save_tree,
+    total_gpu_hours_used,
+)
+from labloop.tree import add_baseline, add_hypothesis, render_tree_markdown
+
+app = typer.Typer(
+    name="labloop",
+    help="Idea-in-the-loop research harness for ML, Computer Vision, and Robotics.",
+    no_args_is_help=True,
+)
+problem_app = typer.Typer(help="Manage problem_state.yaml bottlenecks and belief updates.")
+idea_app = typer.Typer(help="Manage Idea Pool discovery, Elo matches, ranking, and promotion.")
+hyp_app = typer.Typer(help="Manage baseline H000 and Research Tree hypotheses.")
+app.add_typer(problem_app, name="problem")
+app.add_typer(idea_app, name="idea")
+app.add_typer(hyp_app, name="hyp")
+
+console = Console()
+
+
+def _ws(root: Path) -> WorkspacePaths:
+    paths = WorkspacePaths(root.resolve())
+    if not paths.config_file.exists():
+        console.print(
+            f"[red]No labloop.yaml found at {paths.root}. Run `labloop init` first.[/red]"
+        )
+        raise typer.Exit(code=1)
+    return paths
+
+
+def _reconcile_all_jobs(paths: WorkspacePaths) -> list:
+    config = load_config(paths)
+    jobs = list_job_records(paths)
+    updated = []
+    for job in jobs:
+        if job.status == JobState.RUNNING:
+            if job.target_type == "local":
+                job = reconcile_local(paths, job)
+            elif job.target_type == "ssh" and job.target_name in config.compute.targets:
+                job = poll_ssh_status(paths, job, config.compute.targets[job.target_name])
+        updated.append(job)
+    return updated
+
+
+@app.command()
+def init(
+    root: Annotated[Path, typer.Option("--root", help="Workspace root directory.")] = Path("."),
+    name: Annotated[str | None, typer.Option("--name", help="Project name.")] = None,
+    domains: Annotated[
+        str,
+        typer.Option(
+            "--domains",
+            help=(
+                "Comma-separated domains (dl_training,computer_vision,isaac_lab,"
+                "physics_sim,rl_control,robotics_vla,ros2_real)."
+            ),
+        ),
+    ] = "dl_training,computer_vision",
+    mode: Annotated[
+        AutonomyMode,
+        typer.Option("--mode", help="Autonomy mode: copilot | hybrid | auto."),
+    ] = AutonomyMode.HYBRID,
+    goal: Annotated[str, typer.Option("--goal", help="Research goal statement.")] = "",
+    metric: Annotated[
+        str, typer.Option("--metric", help="Primary metric name.")
+    ] = "primary_metric",
+) -> None:
+    """Initialize a LabLoop research workspace."""
+    domain_list = [DomainType(d.strip()) for d in domains.split(",") if d.strip()]
+    paths = init_workspace(
+        root,
+        project_name=name,
+        domains=domain_list,
+        autonomy_mode=mode,
+        goal=goal,
+        primary_metric=metric,
+    )
+    console.print(f"[green]Initialized LabLoop workspace at {paths.root}[/green]")
+    console.print(f"Domains: {[d.value for d in domain_list]} | Mode: {mode.value}")
+
+
+@app.command()
+def doctor(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Check Python, Git, GPU, SSH/sync tools, and workspace health."""
+    table = Table(title=f"LabLoop Doctor (v{__version__})")
+    table.add_column("Check", style="cyan")
+    table.add_column("Status")
+    table.add_column("Detail")
+
+    table.add_row("Python", "[green]OK[/green]", sys.version.split()[0])
+    git_ok = shutil.which("git") is not None
+    table.add_row(
+        "Git CLI",
+        "[green]OK[/green]" if git_ok else "[red]MISSING[/red]",
+        shutil.which("git") or "not found",
+    )
+    repo_ok = is_git_repo(root)
+    table.add_row(
+        "Git repo",
+        "[green]OK[/green]" if repo_ok else "[yellow]WARN[/yellow]",
+        str(root.resolve()) if repo_ok else "Run `git init -b main` for branch isolation",
+    )
+    vram = query_nvidia_smi_vram_mb()
+    table.add_row(
+        "CUDA / nvidia-smi",
+        "[green]OK[/green]" if vram is not None else "[yellow]CPU-only[/yellow]",
+        f"Current max VRAM used: {vram:.0f} MB" if vram is not None else "nvidia-smi unavailable",
+    )
+    ssh_path = shutil.which("ssh")
+    rsync_path = shutil.which("rsync")
+    table.add_row(
+        "SSH / Sync",
+        "[green]OK[/green]" if ssh_path else "[yellow]WARN[/yellow]",
+        f"ssh={'yes' if ssh_path else 'no'}, rsync={'yes' if rsync_path else 'tar|ssh fallback'}",
+    )
+
+    ws_path = WorkspacePaths(root.resolve())
+    if ws_path.config_file.exists():
+        cfg = load_config(ws_path)
+        table.add_row(
+            "labloop.yaml", "[green]OK[/green]", f"domains={[d.value for d in cfg.domains]}"
+        )
+        for tname, tcfg in cfg.compute.targets.items():
+            if tcfg.type == "ssh":
+                table.add_row(
+                    f"Target `{tname}`",
+                    "[green]CONFIGURED[/green]",
+                    f"{tcfg.user or ''}@{tcfg.host} (sync={choose_sync_mode(tcfg)})",
+                )
+    else:
+        table.add_row(
+            "labloop.yaml", "[yellow]NOT INIT[/yellow]", "Run `labloop init` in workspace"
+        )
+    console.print(table)
+
+
+@app.command()
+def status(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+    reconcile: Annotated[
+        bool, typer.Option("--reconcile/--no-reconcile", help="Reconcile detached jobs first.")
+    ] = True,
+) -> None:
+    """Display workspace dashboard: Problem State, Idea Pool, Research Tree, Budget & Jobs."""
+    paths = _ws(root)
+    config = load_config(paths)
+    ps = load_problem_state(paths)
+    tree = load_tree(paths)
+    pool = load_idea_pool(paths)
+    ledger = load_ledger(paths)
+    jobs = _reconcile_all_jobs(paths) if reconcile else list_job_records(paths)
+
+    used_h = total_gpu_hours_used(paths)
+    stale = ledger[-1].stale_count if ledger else 0
+    infra = ledger[-1].consecutive_infra_errors if ledger else 0
+    pivot_sig = ledger[-1].pivot_signal.value if ledger else "none"
+
+    console.print(
+        f"[bold]Project:[/bold] {config.project_name} | "
+        f"[bold]Domains:[/bold] {[d.value for d in config.domains]} | "
+        f"[bold]Mode:[/bold] {config.autonomy_mode.value}"
+    )
+    console.print(
+        f"[bold]GPU Budget:[/bold] {used_h:.2f}/{config.budgets.max_total_gpu_hours:.2f}h | "
+        f"[bold]Stale:[/bold] {stale} ({pivot_sig}) | "
+        f"[bold]Infra Errors:[/bold] {infra}"
+    )
+
+    if ps.bottlenecks:
+        bt = Table(title="Problem State Bottlenecks")
+        bt.add_column("ID")
+        bt.add_column("Status")
+        bt.add_column("Conf")
+        bt.add_column("Description")
+        for b in ps.bottlenecks:
+            bt.add_row(b.id, b.status.value, f"{b.confidence:.2f}", b.description)
+        console.print(bt)
+
+    cands = sorted(
+        [i for i in pool.ideas.values() if i.status != "eliminated"],
+        key=lambda i: (i.composite_score, i.elo_rating),
+        reverse=True,
+    )[:5]
+    if cands:
+        it = Table(title="Idea Pool (Top 5)")
+        it.add_column("ID")
+        it.add_column("Status")
+        it.add_column("Score")
+        it.add_column("Elo")
+        it.add_column("BN")
+        it.add_column("Title")
+        for i in cands:
+            it.add_row(
+                i.id,
+                i.status,
+                f"{i.composite_score:.2f}",
+                f"{i.elo_rating:.0f}",
+                i.target_bottleneck_id or "-",
+                i.title,
+            )
+        console.print(it)
+
+    console.print(render_tree_markdown(tree, config.metrics))
+
+    active_jobs = [j for j in jobs if j.status == JobState.RUNNING]
+    if active_jobs:
+        jt = Table(title="Active Detached Jobs")
+        jt.add_column("Run ID")
+        jt.add_column("Hyp")
+        jt.add_column("Target")
+        jt.add_column("PID/PGID")
+        for j in active_jobs:
+            jt.add_row(j.run_id, j.hypothesis_id, j.target_name, str(j.pgid or j.pid))
+        console.print(jt)
+
+
+@app.command(name="next")
+def next_tick(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+    as_json: Annotated[bool, typer.Option("--json", help="Emit JSON output.")] = False,
+) -> None:
+    """Compute the deterministic next action for research-pipeline / overnight loops."""
+    paths = _ws(root)
+    _reconcile_all_jobs(paths)
+    res = compute_next_action(paths)
+    if as_json:
+        typer.echo(res.model_dump_json(indent=2))
+    else:
+        console.print(f"[bold cyan]{res.action}[/bold cyan] — {res.reason}")
+        if res.hypothesis_id or res.run_id:
+            console.print(f"Hypothesis: {res.hypothesis_id or '-'} | Run: {res.run_id or '-'}")
+
+
+# --- Problem State subcommands ---
+
+
+@problem_app.command("add-bottleneck")
+def problem_add_bottleneck(
+    bn_id: Annotated[str, typer.Argument(help="Bottleneck ID, e.g. B1.")],
+    description: Annotated[str, typer.Argument(help="Empirical bottleneck description.")],
+    confidence: Annotated[float, typer.Option("--confidence")] = 0.7,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Add a bottleneck to problem_state.yaml."""
+    paths = _ws(root)
+    ps = load_problem_state(paths)
+    ps.bottlenecks = [b for b in ps.bottlenecks if b.id != bn_id]
+    ps.bottlenecks.append(Bottleneck(id=bn_id, description=description, confidence=confidence))
+    save_problem_state(paths, ps)
+    console.print(f"[green]Added bottleneck {bn_id} (conf={confidence:.2f}).[/green]")
+
+
+@problem_app.command("update-belief")
+def problem_update_belief(
+    bn_id: Annotated[str, typer.Argument()],
+    confidence: Annotated[float, typer.Option("--confidence")],
+    reason: Annotated[str, typer.Option("--reason")],
+    status_val: Annotated[BottleneckStatus | None, typer.Option("--status")] = None,
+    run_id: Annotated[str | None, typer.Option("--run-id")] = None,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Update confidence/status of a bottleneck in problem_state.yaml."""
+    paths = _ws(root)
+    ps = load_problem_state(paths)
+    for b in ps.bottlenecks:
+        if b.id == bn_id:
+            prev = b.confidence
+            b.confidence = max(0.0, min(1.0, confidence))
+            if status_val:
+                b.status = status_val
+            ps.belief_log.append(
+                BeliefUpdate(
+                    bottleneck_id=bn_id,
+                    previous_confidence=prev,
+                    new_confidence=b.confidence,
+                    reason=reason,
+                    source_run_id=run_id,
+                )
+            )
+            save_problem_state(paths, ps)
+            console.print(f"[green]Updated {bn_id}: {prev:.2f} -> {b.confidence:.2f}[/green]")
+            return
+    console.print(f"[red]Bottleneck not found: {bn_id}[/red]")
+    raise typer.Exit(code=1)
+
+
+@problem_app.command("show")
+def problem_show(root: Annotated[Path, typer.Option("--root")] = Path(".")) -> None:
+    """Print problem_state.yaml as JSON."""
+    paths = _ws(root)
+    typer.echo(load_problem_state(paths).model_dump_json(indent=2))
+
+
+# --- Idea Pool & Tournament Ranker subcommands ---
+
+
+@idea_app.command("propose")
+def idea_propose_cmd(
+    title: Annotated[str, typer.Option("--title")],
+    signature: Annotated[str, typer.Option("--signature")],
+    bottleneck: Annotated[str | None, typer.Option("--bottleneck")] = None,
+    mechanism: Annotated[str, typer.Option("--mechanism")] = "",
+    falsification: Annotated[str, typer.Option("--falsification")] = "",
+    prior_work: Annotated[str, typer.Option("--prior-work", help="Semicolon-separated.")] = "",
+    novelty_delta: Annotated[str, typer.Option("--novelty-delta")] = "",
+    kill_arg: Annotated[str, typer.Option("--kill-arg")] = "",
+    gpu_hours: Annotated[float, typer.Option("--gpu-hours")] = 1.0,
+    predicted_gain: Annotated[float, typer.Option("--predicted-gain")] = 0.05,
+    novelty: Annotated[float | None, typer.Option("--novelty")] = None,
+    alignment: Annotated[float | None, typer.Option("--alignment")] = None,
+    soundness: Annotated[float | None, typer.Option("--soundness")] = None,
+    falsifiability: Annotated[float | None, typer.Option("--falsifiability")] = None,
+    feasibility: Annotated[float | None, typer.Option("--feasibility")] = None,
+    hardware: Annotated[bool, typer.Option("--hardware")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Add a candidate idea to idea_pool.json and wiki/ideas/."""
+    paths = _ws(root)
+    pool = load_idea_pool(paths)
+    rubric = None
+    if all(v is not None for v in (novelty, alignment, soundness, falsifiability, feasibility)):
+        rubric = IdeaRubricScores(
+            novelty=float(novelty),
+            bottleneck_alignment=float(alignment),
+            mechanism_soundness=float(soundness),
+            probe_falsifiability=float(falsifiability),
+            compute_feasibility=float(feasibility),
+        )
+    pw_list = [p.strip() for p in prior_work.split(";") if p.strip()]
+    idea = propose_idea(
+        paths,
+        pool,
+        title=title,
+        direction_signature=signature,
+        target_bottleneck_id=bottleneck,
+        mechanism_hypothesis=mechanism,
+        falsification_criterion=falsification,
+        closest_prior_work=pw_list,
+        novelty_delta=novelty_delta,
+        kill_argument_summary=kill_arg,
+        rubric=rubric,
+        estimated_gpu_hours=gpu_hours,
+        predicted_gain=predicted_gain,
+        hardware=hardware,
+    )
+    save_idea_pool(paths, pool)
+    console.print(f"[green]Added idea {idea.id}: {idea.title}[/green]")
+
+
+@idea_app.command("match")
+def idea_match_cmd(
+    winner_id: Annotated[str, typer.Argument()],
+    loser_id: Annotated[str, typer.Argument()],
+    rationale: Annotated[str, typer.Option("--rationale")] = "",
+    judge: Annotated[str, typer.Option("--judge")] = "cross-model",
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Record a pairwise tournament comparison and update Elo ratings."""
+    paths = _ws(root)
+    pool = load_idea_pool(paths)
+    w_elo, l_elo = record_pairwise_match(
+        pool, winner_id, loser_id, rationale=rationale, judge_id=judge
+    )
+    save_idea_pool(paths, pool)
+    console.print(
+        f"[green]Match recorded:[/green] {winner_id} ({w_elo:.1f}) > {loser_id} ({l_elo:.1f})"
+    )
+
+
+@idea_app.command("rank")
+def idea_rank_cmd(root: Annotated[Path, typer.Option("--root")] = Path(".")) -> None:
+    """Re-rank idea_pool.json using live Problem State beliefs, Elo, cost, and banlist."""
+    paths = _ws(root)
+    config = load_config(paths)
+    pool = load_idea_pool(paths)
+    ps = load_problem_state(paths)
+    lessons = load_lessons(paths)
+    ranked = rerank_idea_pool(pool, ps, lessons, config, paths=paths)
+    save_idea_pool(paths, pool)
+
+    table = Table(title="Ranked Idea Pool")
+    table.add_column("Rank")
+    table.add_column("ID")
+    table.add_column("Score")
+    table.add_column("Elo")
+    table.add_column("BN")
+    table.add_column("Title")
+    for idx, idea in enumerate(ranked, start=1):
+        table.add_row(
+            str(idx),
+            idea.id,
+            f"{idea.composite_score:.2f}",
+            f"{idea.elo_rating:.0f}",
+            idea.target_bottleneck_id or "-",
+            idea.title,
+        )
+    console.print(table)
+
+
+@idea_app.command("list")
+def idea_list_cmd(root: Annotated[Path, typer.Option("--root")] = Path(".")) -> None:
+    """List all ideas in idea_pool.json."""
+    paths = _ws(root)
+    pool = load_idea_pool(paths)
+    for idea in sorted(pool.ideas.values(), key=lambda i: (i.composite_score, i.id), reverse=True):
+        console.print(
+            f"{idea.id} [{idea.status}] score={idea.composite_score:.2f} "
+            f"elo={idea.elo_rating:.0f} {idea.title}"
+        )
+
+
+@idea_app.command("eliminate")
+def idea_eliminate_cmd(
+    idea_id: Annotated[str, typer.Argument()],
+    reason: Annotated[str, typer.Option("--reason")],
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Eliminate an idea and record its failure reason in wiki/ideas/."""
+    paths = _ws(root)
+    pool = load_idea_pool(paths)
+    eliminate_idea(paths, pool, idea_id, reason)
+    save_idea_pool(paths, pool)
+    console.print(f"[yellow]Eliminated {idea_id}: {reason}[/yellow]")
+
+
+@idea_app.command("promote")
+def idea_promote_cmd(
+    idea_ids: Annotated[list[str] | None, typer.Argument()] = None,
+    top_k: Annotated[int, typer.Option("--top-k")] = 1,
+    parent: Annotated[str | None, typer.Option("--parent")] = None,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Promote idea(s) (or top-K ranked candidates) into research_tree.json as H###."""
+    paths = _ws(root)
+    pool = load_idea_pool(paths)
+    tree = load_tree(paths)
+    nodes = promote_ideas(paths, pool, tree, idea_ids=idea_ids, top_k=top_k, parent_id=parent)
+    save_idea_pool(paths, pool)
+    save_tree(paths, tree)
+    for n in nodes:
+        console.print(f"[green]Promoted {n.id}: {n.title} (branch={n.git_branch})[/green]")
+
+
+# --- Hypothesis / Tree subcommands ---
+
+
+@hyp_app.command("baseline")
+def hyp_baseline_cmd(
+    title: Annotated[str, typer.Option("--title")] = "Baseline H000",
+    gpu_hours: Annotated[float, typer.Option("--gpu-hours")] = 0.5,
+    hardware: Annotated[bool, typer.Option("--hardware")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Register locked empirical baseline H000 in research_tree.json."""
+    paths = _ws(root)
+    tree = load_tree(paths)
+    node = add_baseline(tree, title=title, estimated_gpu_hours=gpu_hours, hardware=hardware)
+    save_tree(paths, tree)
+    console.print(f"[green]Anchored baseline {node.id}: {node.title}[/green]")
+
+
+@hyp_app.command("propose")
+def hyp_propose_cmd(
+    title: Annotated[str, typer.Option("--title")],
+    signature: Annotated[str, typer.Option("--signature")],
+    bottleneck: Annotated[str | None, typer.Option("--bottleneck")] = None,
+    parent: Annotated[str | None, typer.Option("--parent")] = None,
+    rationale: Annotated[str, typer.Option("--rationale")] = "",
+    falsification: Annotated[str, typer.Option("--falsification")] = "",
+    predicted_gain: Annotated[float, typer.Option("--predicted-gain")] = 0.05,
+    gpu_hours: Annotated[float, typer.Option("--gpu-hours")] = 1.0,
+    hardware: Annotated[bool, typer.Option("--hardware")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Propose a hypothesis directly in research_tree.json."""
+    paths = _ws(root)
+    tree = load_tree(paths)
+    node = add_hypothesis(
+        tree,
+        title=title,
+        direction_signature=signature,
+        target_bottleneck_id=bottleneck,
+        parent_id=parent,
+        rationale=rationale,
+        falsification_criterion=falsification,
+        predicted_gain=predicted_gain,
+        estimated_gpu_hours=gpu_hours,
+        hardware=hardware,
+    )
+    save_tree(paths, tree)
+    console.print(f"[green]Proposed {node.id}: {node.title}[/green]")
+
+
+@hyp_app.command("list")
+def hyp_list_cmd(root: Annotated[Path, typer.Option("--root")] = Path(".")) -> None:
+    """List hypotheses in research_tree.json."""
+    paths = _ws(root)
+    tree = load_tree(paths)
+    for node in sorted(tree.nodes.values(), key=lambda n: n.id):
+        console.print(f"{node.id} [{node.status.value}] tier={node.tier_completed} {node.title}")
+
+
+@hyp_app.command("tree")
+def hyp_tree_cmd(root: Annotated[Path, typer.Option("--root")] = Path(".")) -> None:
+    """Render Research Tree in Markdown."""
+    paths = _ws(root)
+    typer.echo(render_tree_markdown(load_tree(paths), load_config(paths).metrics))
+
+
+# --- Core Loop Execution Commands ---
+
+
+@app.command()
+def gate(
+    hyp_id: Annotated[str, typer.Argument()],
+    tier: Annotated[int, typer.Option("--tier")] = 0,
+    override_reason: Annotated[str, typer.Option("--override-reason")] = "",
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Run JANUS pre-execution budget, scientific-banlist dedup, and tier gate."""
+    paths = _ws(root)
+    config = load_config(paths)
+    tree = load_tree(paths)
+    ps = load_problem_state(paths)
+    lessons = load_lessons(paths)
+    res = evaluate_gate(
+        paths, config, tree, ps, lessons, hyp_id, tier, override_reason=override_reason
+    )
+    save_tree(paths, tree)
+    typer.echo(res.model_dump_json(indent=2))
+    if not res.approved:
+        raise typer.Exit(code=2)
+
+
+@app.command()
+def run(
+    hyp_id: Annotated[str, typer.Argument()],
+    cmd: Annotated[str, typer.Option("--cmd", help="Command to execute.")],
+    tier: Annotated[int, typer.Option("--tier")] = 0,
+    target: Annotated[str | None, typer.Option("--target")] = None,
+    run_id: Annotated[str | None, typer.Option("--run-id")] = None,
+    detach: Annotated[bool, typer.Option("--detach/--wait")] = False,
+    hardware: Annotated[bool, typer.Option("--hardware")] = False,
+    skip_gate: Annotated[bool, typer.Option("--skip-gate")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Run an experiment locally or on a remote Linux SSH GPU target."""
+    paths = _ws(root)
+    config = load_config(paths)
+    tree = load_tree(paths)
+    if hyp_id not in tree.nodes:
+        console.print(f"[red]Hypothesis not found: {hyp_id}[/red]")
+        raise typer.Exit(code=1)
+    node = tree.nodes[hyp_id]
+    resolved_run_id = run_id or f"{hyp_id}_t{tier}_{datetime.now(UTC).strftime('%Y%m%dT%H%M%SZ')}"
+
+    # Hard ROS 2 / real-robot safety interlock (never skipped even with --skip-gate!)
+    safety_findings = verify_hardware_safety(
+        paths,
+        config,
+        hyp_id=hyp_id,
+        run_id=resolved_run_id,
+        cmd=cmd,
+        hardware_flag=hardware or node.hardware,
+    )
+    if safety_findings:
+        for f in safety_findings:
+            console.print(f"[red][{f.severity.value}] {f.code}: {f.message}[/red]")
+        raise typer.Exit(code=3)
+
+    if not skip_gate and tier not in node.gate_passed_tiers:
+        console.print(
+            f"[red]Gate not passed for {hyp_id} tier {tier}. Run `labloop gate {hyp_id} "
+            f"--tier {tier}` first.[/red]"
+        )
+        raise typer.Exit(code=2)
+
+    target_name = target or config.compute.default_target
+    if target_name not in config.compute.targets:
+        console.print(f"[red]Unknown compute target: {target_name}[/red]")
+        raise typer.Exit(code=1)
+    tcfg = config.compute.targets[target_name]
+
+    spec = RunSpec(
+        run_id=resolved_run_id,
+        hypothesis_id=hyp_id,
+        tier=tier,
+        cmd=cmd,
+        target_name=target_name,
+        hardware=hardware or node.hardware,
+    )
+
+    if tcfg.type == "ssh":
+        job = run_ssh(paths, config, spec, tcfg)
+    else:
+        job = run_local(paths, config, spec, detach=detach)
+
+    node.latest_run_id = job.run_id
+    save_tree(paths, tree)
+    typer.echo(job.model_dump_json(indent=2))
+    if job.status in {JobState.FAILED, JobState.TIMED_OUT, JobState.ABORTED}:
+        raise typer.Exit(code=1)
+
+
+@app.command()
+def logs(
+    run_id: Annotated[str, typer.Argument()],
+    tail: Annotated[int, typer.Option("--tail")] = 50,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Tail logs for a local or remote SSH run."""
+    paths = _ws(root)
+    job = load_job_record(paths, run_id)
+    if job and job.target_type == "ssh":
+        cfg = load_config(paths)
+        typer.echo(tail_ssh_logs(job, cfg.compute.targets[job.target_name], tail=tail))
+        return
+    rdir = find_run_dir(paths, run_id)
+    if not rdir or not (rdir / "run.log").exists():
+        console.print(f"[red]No run.log found for {run_id}[/red]")
+        raise typer.Exit(code=1)
+    lines = (rdir / "run.log").read_text(encoding="utf-8", errors="replace").splitlines()
+    typer.echo("\n".join(lines[-tail:]))
+
+
+@app.command()
+def pull(
+    run_id: Annotated[str, typer.Argument()],
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Pull bounded artifacts (metrics.json, logs, visual grids) from a remote SSH run."""
+    paths = _ws(root)
+    job = load_job_record(paths, run_id)
+    if not job or job.target_type != "ssh":
+        console.print(f"[yellow]Run {run_id} is not a remote SSH job.[/yellow]")
+        return
+    cfg = load_config(paths)
+    files = pull_ssh_artifacts(paths, job, cfg.compute.targets[job.target_name])
+    console.print(f"[green]Pulled {len(files)} artifact(s) for {run_id}.[/green]")
+
+
+@app.command()
+def wait(
+    run_id: Annotated[str, typer.Argument()],
+    max_wait_sec: Annotated[int, typer.Option("--max-wait-sec")] = 300,
+    poll_interval_sec: Annotated[int, typer.Option("--poll-interval-sec")] = 5,
+    abort_on_nan: Annotated[bool, typer.Option("--abort-on-nan/--no-abort")] = True,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Wait on a detached run up to max_wait_sec, optionally running live curve checks."""
+    paths = _ws(root)
+    cfg = load_config(paths)
+    deadline = time.monotonic() + max_wait_sec
+    while time.monotonic() < deadline:
+        job = load_job_record(paths, run_id)
+        if not job:
+            console.print(f"[red]Job record not found: {run_id}[/red]")
+            raise typer.Exit(code=1)
+        if job.target_type == "local":
+            job = reconcile_local(paths, job)
+        else:
+            job = poll_ssh_status(paths, job, cfg.compute.targets[job.target_name])
+        if job.status != JobState.RUNNING:
+            typer.echo(job.model_dump_json(indent=2))
+            return
+        if abort_on_nan:
+            report = run_sentinel(paths, cfg, Path(job.run_dir), live=True)
+            if report.status == SentinelStatus.FAIL:
+                if job.target_type == "local":
+                    abort_local(paths, job)
+                else:
+                    abort_ssh(paths, job, cfg.compute.targets[job.target_name])
+                console.print(f"[red]Aborted {run_id} due to live watchdog FAIL.[/red]")
+                raise typer.Exit(code=2)
+        time.sleep(poll_interval_sec)
+    console.print(f"[yellow]Still running after {max_wait_sec}s: {run_id}[/yellow]")
+
+
+@app.command()
+def abort(
+    run_id: Annotated[str, typer.Argument()],
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Terminate a detached local or remote SSH run by process group."""
+    paths = _ws(root)
+    job = load_job_record(paths, run_id)
+    if not job:
+        console.print(f"[red]Job not found: {run_id}[/red]")
+        raise typer.Exit(code=1)
+    if job.target_type == "local":
+        job = abort_local(paths, job)
+    else:
+        cfg = load_config(paths)
+        job = abort_ssh(paths, job, cfg.compute.targets[job.target_name])
+    typer.echo(job.model_dump_json(indent=2))
+
+
+@app.command()
+def sentinel(
+    run_id: Annotated[str, typer.Argument()],
+    live: Annotated[bool, typer.Option("--live")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Run Core + composable Domain Sentinel checks (or live curve check)."""
+    paths = _ws(root)
+    cfg = load_config(paths)
+    rdir = find_run_dir(paths, run_id)
+    if not rdir:
+        console.print(f"[red]Run directory not found for {run_id}[/red]")
+        raise typer.Exit(code=1)
+    report = run_sentinel(paths, cfg, rdir, live=live)
+    typer.echo(report.model_dump_json(indent=2))
+    if report.status in {
+        SentinelStatus.FAIL,
+        SentinelStatus.INVALID_HARNESS,
+        SentinelStatus.INFRA_ERROR,
+        SentinelStatus.BLOCKED_SAFETY,
+    }:
+        raise typer.Exit(code=2)
+
+
+@app.command()
+def review(
+    hyp_id: Annotated[str, typer.Argument()],
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Build a fresh-context review packet and run configured cross-model reviewer."""
+    paths = _ws(root)
+    packet_path, result = run_review(paths, hyp_id)
+    console.print(f"[green]Review packet written:[/green] {packet_path}")
+    if result:
+        typer.echo(result.model_dump_json(indent=2))
+    else:
+        console.print(
+            "Reviewer mode is `packet`. Save JSON verdict to "
+            f"{paths.reviews_dir / f'{hyp_id}_review_result.json'}."
+        )
+
+
+@app.command()
+def decide(
+    hyp_id: Annotated[str, typer.Argument()],
+    run_id: Annotated[str | None, typer.Option("--run-id")] = None,
+    falsified: Annotated[bool, typer.Option("--falsified")] = False,
+    note: Annotated[str, typer.Option("--note")] = "",
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Evaluate PROCEED / REFINE / VERIFY / PIVOT / ESCALATE_HUMAN for a hypothesis."""
+    paths = _ws(root)
+    record = evaluate_decision(paths, hyp_id, run_id=run_id, falsified=falsified, note=note)
+    typer.echo(record.model_dump_json(indent=2))
+
+
+@app.command("safety-approve")
+def safety_approve(
+    hyp_id: Annotated[str, typer.Argument()],
+    run_id: Annotated[str, typer.Argument()],
+    sim_dry_run_id: Annotated[str, typer.Option("--sim-dry-run-id")],
+    approved_by: Annotated[str, typer.Option("--approved-by")],
+    estop_confirmed: Annotated[bool, typer.Option("--estop-confirmed/--no-estop")] = False,
+    skip_robustness_reason: Annotated[str, typer.Option("--skip-robustness-reason")] = "",
+    notes: Annotated[str, typer.Option("--notes")] = "",
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Issue a short-lived human safety approval token for a ROS 2 / real-robot run."""
+    paths = _ws(root)
+    cfg = load_config(paths)
+    if not estop_confirmed:
+        estop_confirmed = typer.confirm(
+            "Confirm workspace is clear, motion preview checked, and physical E-stop is in reach?"
+        )
+    sim_dir = find_run_dir(paths, sim_dry_run_id)
+    if sim_dir:
+        m = load_metrics(sim_dir)
+        if m and m.domain_stats.get("robustness_sweep_passed") is not True:
+            console.print(
+                "[yellow]Warning: robustness_sweep_passed is not True on sim dry-run.[/yellow]"
+            )
+    token = issue_safety_token(
+        paths,
+        cfg,
+        hyp_id=hyp_id,
+        run_id=run_id,
+        approved_by=approved_by,
+        sim_dry_run_id=sim_dry_run_id,
+        estop_confirmed=estop_confirmed,
+        skip_robustness_reason=skip_robustness_reason,
+        notes=notes,
+    )
+    console.print(f"[green]Safety token issued:[/green] {token.token_id} (exp={token.expires_at})")
+
+
+@app.command()
+def audit(
+    markdown_file: Annotated[Path, typer.Argument()],
+    tolerance: Annotated[float, typer.Option("--tolerance")] = 1e-3,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Verify numeric claims and HARDWARE_VALIDATED labels against raw metrics.json."""
+    paths = _ws(root)
+    target = markdown_file if markdown_file.is_absolute() else (paths.root / markdown_file)
+    report = audit_markdown_claims(paths, target, tolerance=tolerance)
+    typer.echo(report.model_dump_json(indent=2))
+    if not report.passed:
+        raise typer.Exit(code=2)
+
+
+@app.command("install-skills")
+def install_skills_cmd(
+    dest: Annotated[Path, typer.Option("--dest")] = Path("."),
+    targets: Annotated[str, typer.Option("--targets")] = "antigravity,claude",
+    mode: Annotated[str, typer.Option("--mode", help="copy | symlink")] = "copy",
+) -> None:
+    """Install all 18 portable skills into Antigravity, Claude Code, Codex, or Cursor."""
+    result = install_skills(dest, targets=targets.split(","), mode=mode)
+    for tgt, names in result.items():
+        console.print(f"[green]{tgt}:[/green] installed {len(names)} skill(s) via {mode}.")

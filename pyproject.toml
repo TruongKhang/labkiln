@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "labloop"
+version = "0.1.0"
+description = "Idea-in-the-loop research harness and portable agent skill suite for ML, Computer Vision, and Robotics."
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+license = { text = "MIT" }
+dependencies = [
+  "pydantic>=2.9,<3.0",
+  "pyyaml>=6.0.1",
+  "rich>=13.7",
+  "typer>=0.12",
+]
+
+[project.scripts]
+labloop = "labloop.cli:app"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3",
+  "ruff>=0.6",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/labloop"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

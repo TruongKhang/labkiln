@@ -1,0 +1,43 @@
+project_name: "cv-detection-lab"
+domains:
+  - dl_training
+  - computer_vision
+autonomy_mode: hybrid
+hitl_gates:
+  - ideation
+  - pivot
+metrics:
+  primary:
+    name: map50_95
+    direction: maximize
+    goal: 0.52
+    min_delta: 0.005
+  pareto:
+    - name: inference_latency_ms
+      direction: minimize
+budgets:
+  tier0_timeout_sec: 300
+  tier1_timeout_sec: 3600
+  tier2_timeout_sec: 14400
+  max_total_gpu_hours: 24.0
+  max_pivots: 5
+  pivot_stale_threshold: 2
+  human_stale_threshold: 4
+compute:
+  default_target: local
+  targets:
+    local:
+      type: local
+      python_cmd: uv run python
+    lab_gpu:
+      type: ssh
+      host: gpu-server.internal
+      user: researcher
+      remote_dir: ~/labloop_runs/cv-detection-lab
+      sync_mode: auto
+      python_cmd: uv run python
+reviewer:
+  mode: packet
+  min_score: 6.5
+safety:
+  allow_hardware_execution: false

@@ -1,0 +1,40 @@
+project_name: "ros2-real-robot-eval"
+domains:
+  - ros2_real
+  - robotics_vla
+  - isaac_lab
+autonomy_mode: hybrid
+hitl_gates:
+  - ideation
+  - pivot
+metrics:
+  primary:
+    name: eval_success_rate
+    direction: maximize
+    goal: 0.85
+    min_delta: 0.03
+  pareto:
+    - name: inference_latency_ms
+      direction: minimize
+budgets:
+  tier0_timeout_sec: 300
+  tier1_timeout_sec: 3600
+  tier2_timeout_sec: 7200
+  min_eval_episodes: 30
+  min_tier2_seeds: 3
+  max_total_gpu_hours: 16.0
+compute:
+  default_target: local
+  targets:
+    local:
+      type: local
+      python_cmd: python3
+reviewer:
+  mode: packet
+  min_score: 7.0
+safety:
+  allow_hardware_execution: false   # Set true ONLY when operator actively supervises hardware
+  require_sim_dry_run: true
+  require_robustness_sweep: true
+  safety_token_ttl_sec: 7200
+  safety_manifest_path: safety_limits.yaml

@@ -1,0 +1,65 @@
+"""Tests validating all 18 skills, YAML frontmatter, relative links, and multi-agent installer."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import yaml
+
+from labloop.installer import install_skills
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SKILLS_DIR = REPO_ROOT / "skills"
+LINK_RE = re.compile(r"\[[^\]]+\]\(((?:references|scripts)/[^)#]+)\)")
+
+EXPECTED_SKILLS = {
+    "research-pipeline",
+    "research-wiki",
+    "research-lit",
+    "idea-discovery",
+    "novelty-and-rank",
+    "experiment-plan",
+    "experiment-bridge",
+    "failure-repair",
+    "auto-review-audit",
+    "trial-eval-and-report",
+    "ml-training-distributed",
+    "vision-and-perception",
+    "isaac-sim-lab",
+    "mujoco-gpu-sim",
+    "robot-rl",
+    "lerobot-imitation-vla",
+    "ros2-bringup",
+    "physical-safety-protocol",
+}
+
+
+def test_all_18_skills_have_valid_frontmatter_and_no_broken_links() -> None:
+    found = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir() and (p / "SKILL.md").exists()}
+    assert found == EXPECTED_SKILLS
+
+    for name in sorted(EXPECTED_SKILLS):
+        sfile = SKILLS_DIR / name / "SKILL.md"
+        text = sfile.read_text(encoding="utf-8")
+        assert text.startswith("---\n"), f"{name}: missing YAML frontmatter"
+        parts = text.split("---", 2)
+        fm = yaml.safe_load(parts[1])
+        assert fm["name"] == name
+        assert isinstance(fm["description"], str) and len(fm["description"]) >= 40
+        for match in LINK_RE.finditer(text):
+            rel = match.group(1)
+            assert (sfile.parent / rel).exists(), f"{name}: broken link {rel}"
+
+
+def test_installer_multi_agent_copy(tmp_path: Path) -> None:
+    res = install_skills(
+        tmp_path, targets=["antigravity", "claude", "codex", "cursor"], mode="copy"
+    )
+    assert len(res["antigravity"]) == 18
+    assert len(res["claude"]) == 18
+    assert (tmp_path / ".agents" / "skills" / "research-pipeline" / "SKILL.md").exists()
+    assert (tmp_path / ".claude" / "skills" / "isaac-sim-lab" / "SKILL.md").exists()
+    assert (tmp_path / "AGENTS.md").exists()
+    assert (tmp_path / "CLAUDE.md").exists()
+    assert (tmp_path / ".cursor" / "rules" / "labloop.mdc").exists()
