@@ -27,7 +27,7 @@ from labloop.ideas import (
     rerank_idea_pool,
     score_idea,
 )
-from labloop.installer import install_skills
+from labloop.installer import install_skills, setup_agent_sessions
 from labloop.models import (
     AutonomyMode,
     BeliefUpdate,
@@ -51,6 +51,13 @@ from labloop.runners.ssh import (
 )
 from labloop.sentinel.ros2_safety import issue_safety_token, verify_hardware_safety
 from labloop.sentinel.runner import run_sentinel
+from labloop.session import (
+    build_launch_spec,
+    build_session_context,
+    handle_hook_event,
+    inspect_session_readiness,
+    render_session_context_markdown,
+)
 from labloop.state import (
     WorkspacePaths,
     find_run_dir,
@@ -87,10 +94,14 @@ hyp_app = typer.Typer(help="Manage baseline H000 and Research Tree hypotheses.")
 wiki_app = typer.Typer(
     help="Manage persistent wiki papers, graph edges, maturity stats, and query_pack."
 )
+session_app = typer.Typer(
+    help="Configure and drive Claude Code, Codex, and Antigravity work sessions."
+)
 app.add_typer(problem_app, name="problem")
 app.add_typer(idea_app, name="idea")
 app.add_typer(hyp_app, name="hyp")
 app.add_typer(wiki_app, name="wiki")
+app.add_typer(session_app, name="session")
 
 console = Console()
 
@@ -210,6 +221,20 @@ def doctor(
         table.add_row(
             "labloop.yaml", "[yellow]NOT INIT[/yellow]", "Run `labloop init` in workspace"
         )
+
+    readiness = inspect_session_readiness(root)
+    cli_summary = ", ".join(
+        f"{k}={'yes' if v else 'no'}" for k, v in readiness["clis"].items()
+    )
+    table.add_row("Agent CLIs", "[cyan]INFO[/cyan]", cli_summary)
+    present_arts = [k for k, v in readiness["artifacts"].items() if v]
+    table.add_row(
+        "Agent Sessions",
+        "[green]OK[/green]" if present_arts else "[yellow]NONE[/yellow]",
+        ", ".join(present_arts)
+        if present_arts
+        else "Run `labloop session setup --targets antigravity,claude,codex`",
+    )
     console.print(table)
 
 
@@ -1128,8 +1153,161 @@ def install_skills_cmd(
     dest: Annotated[Path, typer.Option("--dest")] = Path("."),
     targets: Annotated[str, typer.Option("--targets")] = "antigravity,claude",
     mode: Annotated[str, typer.Option("--mode", help="copy | symlink")] = "copy",
+    scope: Annotated[str, typer.Option("--scope", help="workspace | global")] = "workspace",
+    profile: Annotated[str, typer.Option("--profile", help="all | core | workspace")] = "all",
+    domains: Annotated[
+        str,
+        typer.Option("--domains", help="Optional comma-separated domain override."),
+    ] = "",
 ) -> None:
-    """Install all 22 portable skills into Antigravity, Claude Code, Codex, or Cursor."""
-    result = install_skills(dest, targets=targets.split(","), mode=mode)
+    """Install portable skills into Antigravity, Claude Code, Codex, or Cursor."""
+    dom_list = (
+        [DomainType(d.strip()) for d in domains.split(",") if d.strip()]
+        if domains.strip()
+        else None
+    )
+    try:
+        result = install_skills(
+            dest,
+            targets=targets.split(","),
+            mode=mode,
+            scope=scope,
+            profile=profile,
+            domains=dom_list,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
     for tgt, names in result.items():
-        console.print(f"[green]{tgt}:[/green] installed {len(names)} skill(s) via {mode}.")
+        console.print(
+            f"[green]{tgt}:[/green] installed {len(names)} skill(s) via {mode} "
+            f"(scope={scope}, profile={profile})."
+        )
+
+
+# --- Multi-Agent Session Subcommands (Antigravity / Claude Code / Codex) ---
+
+
+@session_app.command("setup")
+def session_setup_cmd(
+    dest: Annotated[Path, typer.Option("--dest")] = Path("."),
+    targets: Annotated[str, typer.Option("--targets")] = "antigravity,claude,codex",
+    mode: Annotated[str, typer.Option("--mode", help="copy | symlink")] = "copy",
+    scope: Annotated[str, typer.Option("--scope", help="workspace | global")] = "workspace",
+    profile: Annotated[str, typer.Option("--profile", help="all | core | workspace")] = "all",
+    with_hooks: Annotated[
+        bool, typer.Option("--with-hooks/--no-hooks", help="Write session lifecycle hooks.")
+    ] = True,
+    with_commands: Annotated[
+        bool,
+        typer.Option(
+            "--with-commands/--no-commands",
+            help="Write /labloop-* commands (Claude) & prompts (Codex).",
+        ),
+    ] = True,
+    as_plugin: Annotated[
+        bool,
+        typer.Option(
+            "--as-plugin/--no-plugin",
+            help="Package Antigravity/Claude skills & hooks as native plugin bundles.",
+        ),
+    ] = False,
+    labloop_cmd: Annotated[
+        str,
+        typer.Option("--labloop-cmd", help="CLI command prefix invoked by lifecycle hooks."),
+    ] = "labloop",
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Configure skills, commands/prompts, hooks, or plugin bundles for agent sessions."""
+    try:
+        summary = setup_agent_sessions(
+            dest,
+            targets=targets.split(","),
+            mode=mode,
+            scope=scope,
+            profile=profile,
+            with_hooks=with_hooks,
+            with_commands=with_commands,
+            as_plugin=as_plugin,
+            labloop_cmd=labloop_cmd,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if as_json:
+        typer.echo(json.dumps(summary, indent=2))
+        return
+    for tgt, names in summary["installed_skills"].items():
+        console.print(
+            f"[green]{tgt}:[/green] configured {len(names)} skill(s) "
+            f"(scope={scope}, profile={profile}, plugin={as_plugin})."
+        )
+    console.print(f"Wrote/updated {len(summary['files_written'])} session config/command file(s).")
+
+
+@session_app.command("context")
+def session_context_cmd(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+    flush: Annotated[
+        bool,
+        typer.Option("--flush", help="Emit sanitized Fork-and-Flush brief (files only)."),
+    ] = False,
+    compact: Annotated[bool, typer.Option("--compact")] = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Print deterministic session startup context and recommended skills for this workspace."""
+    try:
+        ctx = build_session_context(root, flush=flush)
+    except FileNotFoundError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if as_json:
+        typer.echo(ctx.model_dump_json(indent=2))
+    else:
+        typer.echo(render_session_context_markdown(ctx, compact=compact, root=root))
+
+
+@session_app.command("launch-cmd")
+def session_launch_cmd(
+    target: Annotated[
+        str, typer.Option("--target", help="antigravity | claude | codex")
+    ] = "claude",
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+    prompt: Annotated[str | None, typer.Option("--prompt")] = None,
+    flush: Annotated[bool, typer.Option("--flush")] = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Print interactive/headless launch commands and cross-model reviewer preset."""
+    try:
+        spec = build_launch_spec(target, root, prompt=prompt, flush=flush)
+    except ValueError as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if as_json:
+        typer.echo(json.dumps(spec, indent=2))
+        return
+    console.print(f"[bold cyan]{spec['target']}[/bold cyan] (skills={spec['skill_root']})")
+    console.print(f"Interactive: `{spec['interactive_cmd']}`")
+    console.print(f"Headless:    `{spec['headless_cmd']}`")
+    console.print(f"Reviewer CLI preset: `{spec['reviewer_cli_preset']['command']}`")
+
+
+@session_app.command("hook")
+def session_hook_cmd(
+    event: Annotated[str, typer.Argument(help="Hook event name (e.g. antigravity-session-start).")],
+) -> None:
+    """Execute a lifecycle hook reading JSON on stdin and writing JSON on stdout (fail-open)."""
+    raw = sys.stdin.read()
+    payload: dict = {}
+    if raw.strip():
+        try:
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                payload = parsed
+        except json.JSONDecodeError:
+            payload = {}
+    out = handle_hook_event(event, payload)
+    typer.echo(json.dumps(out))
