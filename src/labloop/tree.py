@@ -110,7 +110,11 @@ def compute_pareto_frontier(tree: ResearchTree, metrics_config: MetricsConfig) -
     eligible: list[HypothesisNode] = []
     for node in tree.nodes.values():
         node.pareto_frontier = False
-        if node.status in {HypothesisStatus.FALSIFIED, HypothesisStatus.GATED_OUT}:
+        if node.status in {
+            HypothesisStatus.FALSIFIED,
+            HypothesisStatus.GATED_OUT,
+            HypothesisStatus.DROPPED,
+        }:
             continue
         if all(spec.name in node.metrics for spec in specs):
             eligible.append(node)
@@ -145,6 +149,7 @@ def best_verified_node(
             HypothesisStatus.FALSIFIED,
             HypothesisStatus.GATED_OUT,
             HypothesisStatus.PROPOSED,
+            HypothesisStatus.DROPPED,
         }
         and primary.name in n.metrics
     ]

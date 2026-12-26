@@ -48,3 +48,11 @@ Combines ARIS `idea-discovery`, `idea-discovery-robot`, and `idea-creator`, Auto
    ```
 5. **Hand off to `novelty-and-rank`** before planning or running full experiments. Never delete
    rejected ideas—mark them with `labloop idea eliminate <id> --reason "..."`.
+
+## Parallel Brainstorm Fan-Out & Backtracking Entry
+
+- **Dual-Model / Multi-Persona Fan-Out:** Spawn parallel ideation workers (e.g., Exploitation targeting `B1` vs. Exploration across cross-domain mechanisms) reading `problem_state.yaml`, `wiki/query_pack.md`, and `wiki/lessons.yaml` (read-only) and writing candidate drafts to disjoint `.labloop/scratch/ideas_<worker>.json` files.
+- **Single-Writer Coordinator Sync:** Only the Coordinator deduplicates and registers accepted candidates into `idea_pool.json` and `wiki/ideas/` via sequential `labloop idea propose` calls.
+- **Backtracking on Empty Pool:** Whenever an early drop (`labloop idea eliminate` or `labloop hyp drop`) leaves `idea_pool.json` without viable candidates, `labloop next --json` emits `NEEDS_IDEATION` to re-enter this skill.
+
+See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for ideation and backtracking flow details.

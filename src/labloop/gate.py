@@ -31,11 +31,29 @@ def evaluate_gate(
         raise KeyError(f"Hypothesis not found: {hyp_id}")
 
     node = tree.nodes[hyp_id]
-    reasons: list[str] = []
-    warnings: list[str] = []
-
     used_hours = total_gpu_hours_used(paths)
     remaining_hours = max(0.0, config.budgets.max_total_gpu_hours - used_hours)
+
+    if node.status in {
+        HypothesisStatus.DROPPED,
+        HypothesisStatus.FALSIFIED,
+        HypothesisStatus.PIVOTED,
+    }:
+        return GateResult(
+            hypothesis_id=hyp_id,
+            tier=tier,
+            approved=False,
+            utility_score=node.utility_score,
+            reasons=[
+                f"Hypothesis {hyp_id} has terminal status '{node.status.value}' "
+                "and cannot be gated or re-executed."
+            ],
+            warnings=[],
+            remaining_gpu_hours=round(remaining_hours, 4),
+        )
+
+    reasons: list[str] = []
+    warnings: list[str] = []
 
     # 1. Budget check
     if node.estimated_gpu_hours > remaining_hours:

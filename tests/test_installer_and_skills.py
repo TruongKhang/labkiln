@@ -1,4 +1,4 @@
-"""Tests validating all 18 skills, YAML frontmatter, relative links, and multi-agent installer."""
+"""Tests validating all 19 skills, YAML frontmatter, relative links, and multi-agent installer."""
 
 from __future__ import annotations
 
@@ -24,6 +24,7 @@ EXPECTED_SKILLS = {
     "failure-repair",
     "auto-review-audit",
     "trial-eval-and-report",
+    "paper-writing",
     "ml-training-distributed",
     "vision-and-perception",
     "isaac-sim-lab",
@@ -35,7 +36,8 @@ EXPECTED_SKILLS = {
 }
 
 
-def test_all_18_skills_have_valid_frontmatter_and_no_broken_links() -> None:
+def test_all_19_skills_have_valid_frontmatter_and_no_broken_links() -> None:
+    assert len(EXPECTED_SKILLS) == 19
     found = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir() and (p / "SKILL.md").exists()}
     assert found == EXPECTED_SKILLS
 
@@ -43,6 +45,7 @@ def test_all_18_skills_have_valid_frontmatter_and_no_broken_links() -> None:
         sfile = SKILLS_DIR / name / "SKILL.md"
         text = sfile.read_text(encoding="utf-8")
         assert text.startswith("---\n"), f"{name}: missing YAML frontmatter"
+        assert "../../docs/" not in text, f"{name}: must not use non-portable ../../docs/ links"
         parts = text.split("---", 2)
         fm = yaml.safe_load(parts[1])
         assert fm["name"] == name
@@ -56,10 +59,15 @@ def test_installer_multi_agent_copy(tmp_path: Path) -> None:
     res = install_skills(
         tmp_path, targets=["antigravity", "claude", "codex", "cursor"], mode="copy"
     )
-    assert len(res["antigravity"]) == 18
-    assert len(res["claude"]) == 18
+    assert len(res["antigravity"]) == 19
+    assert len(res["claude"]) == 19
     assert (tmp_path / ".agents" / "skills" / "research-pipeline" / "SKILL.md").exists()
+    assert (tmp_path / ".agents" / "skills" / "paper-writing" / "SKILL.md").exists()
+    assert (
+        tmp_path / ".agents" / "skills" / "paper-writing" / "scripts" / "build_paper_claims.py"
+    ).exists()
     assert (tmp_path / ".claude" / "skills" / "isaac-sim-lab" / "SKILL.md").exists()
+    assert (tmp_path / ".claude" / "skills" / "paper-writing" / "SKILL.md").exists()
     assert (tmp_path / "AGENTS.md").exists()
     assert (tmp_path / "CLAUDE.md").exists()
     assert (tmp_path / ".cursor" / "rules" / "labloop.mdc").exists()

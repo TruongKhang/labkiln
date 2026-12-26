@@ -5,14 +5,16 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
-from labloop.ideas import rerank_idea_pool
+from labloop.ideas import eliminate_idea, rerank_idea_pool
 from labloop.models import (
     AutonomyMode,
     BeliefUpdate,
     DecisionAction,
     DecisionRecord,
     FailureCategory,
+    HypothesisNode,
     HypothesisStatus,
     LessonEntry,
     MetricsPayload,
@@ -25,6 +27,9 @@ from labloop.models import (
     SentinelStatus,
     utc_now,
 )
+from labloop.runners.base import JobState, list_job_records, save_job_record
+from labloop.runners.local import abort_local
+from labloop.runners.ssh import abort_ssh
 from labloop.state import (
     WorkspacePaths,
     append_ledger_entry,
@@ -47,6 +52,7 @@ from labloop.state import (
     total_gpu_hours_used,
 )
 from labloop.tree import best_verified_node, compute_pareto_frontier, goal_reached, metric_improved
+from labloop.wiki import refresh_query_pack
 
 
 def generate_advisor_brief(
@@ -597,6 +603,153 @@ def evaluate_decision(
     return record
 
 
+VALID_DROP_REASON_TYPES = ("worse_than_baseline", "duplicate_prior_work", "other")
+TERMINAL_DROP_BLOCKED_STATUSES = {
+    HypothesisStatus.DROPPED,
+    HypothesisStatus.VALIDATED,
+    HypothesisStatus.FALSIFIED,
+    HypothesisStatus.PIVOTED,
+}
+
+
+def drop_hypothesis(
+    paths: WorkspacePaths,
+    hyp_id: str,
+    *,
+    reason_type: Literal["worse_than_baseline", "duplicate_prior_work", "other"] = (
+        "worse_than_baseline"
+    ),
+    note: str = "",
+    prior_work: str = "",
+) -> HypothesisNode:
+    """Early-drop a hypothesis (worse than baseline, duplicate prior work, or other)."""
+    if reason_type not in VALID_DROP_REASON_TYPES:
+        allowed = ", ".join(VALID_DROP_REASON_TYPES)
+        raise ValueError(f"Invalid reason_type '{reason_type}'. Allowed values: {allowed}.")
+
+    config = load_config(paths)
+    tree = load_tree(paths)
+    if hyp_id not in tree.nodes:
+        raise KeyError(f"Hypothesis not found: {hyp_id}")
+    if hyp_id == tree.baseline_hypothesis_id:
+        raise ValueError(f"Cannot drop baseline hypothesis '{hyp_id}'.")
+
+    node = tree.nodes[hyp_id]
+    if node.status in TERMINAL_DROP_BLOCKED_STATUSES:
+        raise ValueError(
+            f"Cannot drop hypothesis {hyp_id} with terminal status '{node.status.value}'."
+        )
+
+    # Cancel/abort any active detached RUNNING jobs belonging to this hypothesis
+    for job in list_job_records(paths):
+        if job.hypothesis_id != hyp_id or job.status != JobState.RUNNING:
+            continue
+        if job.target_type == "local":
+            abort_local(paths, job)
+        elif job.target_type == "ssh" and job.target_name in config.compute.targets:
+            try:
+                abort_ssh(paths, job, config.compute.targets[job.target_name])
+            except Exception as exc:
+                job.status = JobState.ABORTED
+                job.exit_code = -15
+                job.finished_at = utc_now()
+                job.error_message = f"Marked aborted during drop ({exc})."
+                save_job_record(paths, job)
+        else:
+            job.status = JobState.ABORTED
+            job.exit_code = -15
+            job.finished_at = utc_now()
+            job.error_message = "Aborted during hypothesis drop."
+            save_job_record(paths, job)
+
+    if paths.hypothesis_dir(hyp_id).exists():
+        snapshot_artifacts(paths, hyp_id, f"drop_{reason_type}")
+
+    detail_parts: list[str] = []
+    if note.strip():
+        detail_parts.append(note.strip())
+    if prior_work.strip():
+        detail_parts.append(f"Prior work: {prior_work.strip()}")
+    detail = "; ".join(detail_parts) if detail_parts else f"Dropped ({reason_type})."
+
+    lessons = load_lessons(paths)
+    problem_state = load_problem_state(paths)
+    run_dir = find_run_dir(paths, node.latest_run_id) if node.latest_run_id else None
+    art_dir = str(run_dir) if run_dir else ""
+    tier_val = max(0, node.tier_completed)
+
+    if reason_type == "worse_than_baseline":
+        append_lesson(
+            paths,
+            LessonEntry(
+                id=f"L{len(lessons) + 1:03d}",
+                hypothesis_id=hyp_id,
+                bottleneck_id=node.target_bottleneck_id,
+                direction_signature=node.direction_signature,
+                summary=detail,
+                failure_mode="worse_than_baseline",
+                failure_category=FailureCategory.SCIENTIFIC_FALSIFICATION,
+            ),
+        )
+        entry = append_ledger_entry(
+            paths,
+            config,
+            run_id=node.latest_run_id or f"{hyp_id}_drop",
+            hypothesis_id=hyp_id,
+            tier=tier_val,
+            phase="drop",
+            direction=node.direction_signature,
+            new_findings_count=0,
+            outcome_type="scientific",
+            artifact_dir=art_dir,
+            notes=detail,
+        )
+    else:
+        entry = append_ledger_entry(
+            paths,
+            config,
+            run_id=node.latest_run_id or f"{hyp_id}_drop",
+            hypothesis_id=hyp_id,
+            tier=tier_val,
+            phase="drop",
+            direction=node.direction_signature,
+            new_findings_count=0,
+            outcome_type="verify",
+            artifact_dir=art_dir,
+            notes=detail,
+        )
+
+    node.status = HypothesisStatus.DROPPED
+    node.decision_history.append(
+        DecisionRecord(
+            action=DecisionAction.PIVOT,
+            reason=f"[{reason_type}] {detail}",
+            run_id=node.latest_run_id,
+            stale_count=entry.stale_count,
+        )
+    )
+    node.updated_at = utc_now()
+    compute_pareto_frontier(tree, config.metrics)
+
+    pool = load_idea_pool(paths)
+    prior_clean = prior_work.strip()
+    for idea in pool.ideas.values():
+        if idea.promoted_hypothesis_id == hyp_id:
+            if prior_clean and prior_clean not in idea.closest_prior_work:
+                idea.closest_prior_work.append(prior_clean)
+            eliminate_idea(paths, pool, idea.id, f"[{reason_type}] {detail}")
+
+    updated_lessons = load_lessons(paths)
+    rerank_idea_pool(pool, problem_state, updated_lessons, config, paths=paths)
+    save_idea_pool(paths, pool)
+
+    if tree.active_hypothesis_id == hyp_id:
+        tree.active_hypothesis_id = None
+    save_tree(paths, tree)
+    refresh_query_pack(paths)
+    return node
+
+
 def compute_next_action(paths: WorkspacePaths) -> NextActionResult:
     """Deterministic state-machine tick resolver for research-pipeline / overnight loops."""
     config = load_config(paths)
@@ -604,7 +757,12 @@ def compute_next_action(paths: WorkspacePaths) -> NextActionResult:
     pool = load_idea_pool(paths)
     ledger = load_ledger(paths)
 
-    # 1. Check active detached jobs
+    # 1. Check active detached jobs (ignore jobs for terminal hypotheses)
+    terminal_job_statuses = {
+        HypothesisStatus.DROPPED,
+        HypothesisStatus.FALSIFIED,
+        HypothesisStatus.PIVOTED,
+    }
     if paths.jobs_dir.exists():
         for job_file in sorted(paths.jobs_dir.glob("*.json")):
             try:
@@ -612,6 +770,9 @@ def compute_next_action(paths: WorkspacePaths) -> NextActionResult:
             except json.JSONDecodeError:
                 continue
             if job_data.get("status") == "running":
+                job_hyp = tree.nodes.get(job_data.get("hypothesis_id") or "")
+                if job_hyp and job_hyp.status in terminal_job_statuses:
+                    continue
                 return NextActionResult(
                     action="ASYNC_RUNNING",
                     hypothesis_id=job_data.get("hypothesis_id"),
@@ -681,7 +842,7 @@ def compute_next_action(paths: WorkspacePaths) -> NextActionResult:
     # 6. Check active hypothesis lifecycle
     active_id = tree.active_hypothesis_id
     active = tree.nodes.get(active_id or "")
-    if active and active.id != base_id:
+    if active and active.id != base_id and active.status != HypothesisStatus.DROPPED:
         if active.status == HypothesisStatus.PIVOTED or active.status == HypothesisStatus.FALSIFIED:
             brief_path = paths.advisor_dir / f"{active.id}_pivot_brief.md"
             return NextActionResult(

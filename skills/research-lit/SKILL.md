@@ -28,11 +28,16 @@ deduplication policies.
 3. **Deduplicate & rank.** Apply [wiki-dedup.md](references/wiki-dedup.md) and
    [ranking-signals.md](references/ranking-signals.md); keep papers that expose concrete mechanisms,
    controlled ablations, or known failure modes.
-4. **Ingest concisely into `wiki/papers/` & `wiki/graph/edges.jsonl`.** For each selected paper,
-   record:
-   - Problem & key assumption
-   - Core mechanism & compute cost
-   - Evaluation regime (especially simulator/benchmark/hardware for robotics)
-   - Failure mode or open limitation
+4. **Ingest concisely via single-writer Coordinator CLI (`wiki/papers/` & `wiki/graph/edges.jsonl`):**
+   - Run `labloop wiki ingest-paper --title ... --arxiv-id ... --problem ... --mechanism ... --limitations ...` for each deduplicated paper.
+   - Link papers to bottlenecks/gaps via `labloop wiki add-edge <paper_id> addresses_gap <G#>`.
+   - Refresh `wiki/query_pack.md` with `labloop wiki refresh-query-pack`.
 5. **Update `wiki/gap_map.md`.** Assign stable IDs (`G1`, `G2`, ...) connecting published limitations
    to local `problem_state.yaml` bottlenecks (`B1`, `B2`, ...).
+
+## Parallel Sub-Agent Fan-Out & Duplicate Early-Drop Handoff
+
+- **Parallel Search Fan-Out:** Partition literature queries across `M` workers by source or bottleneck (`B1`, `B2`, GitHub reference repos). Workers read `problem_state.yaml` and `wiki/gap_map.md` only, writing candidate summaries to disjoint `.labloop/scratch/lit_<worker>.json` files. The Coordinator merges and sequentially calls `labloop wiki ingest-paper`, `labloop wiki add-edge`, and `labloop wiki refresh-query-pack`.
+- **Duplicate Prior-Art Early Drop:** If literature discovery uncovers an existing paper or repo that duplicates an active idea or hypothesis, ingest it via `labloop wiki ingest-paper` and immediately drop the duplicate via `labloop idea eliminate <I###> --reason "Duplicate of ..."` (pre-promotion) or `labloop hyp drop <H###> --reason-type duplicate_prior_work --prior-work "<paper>"` (post-promotion).
+
+See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for end-to-end literature and wiki orchestration.
