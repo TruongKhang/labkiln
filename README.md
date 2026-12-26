@@ -33,6 +33,7 @@ flowchart LR
 - **False-Falsification Isolation:** Separates `INFRA_ERROR`, `INVALID_HARNESS` (zero-grad layers, `wxyz`/`xyzw` flips, joint permutation, failed VLA demo replay), and `VERIFY` (reviewer-requested ablations/seeds) from scientific `stale_count` and `wiki/lessons.yaml`.
 - **Hard Real-Robot Safety Lock:** Mechanical 5-invariant ROS 2 / hardware interlock (`SIM_VALIDATED` → `AWAITING_HARDWARE` parking + expiring `labloop safety-approve` token signed by a human).
 - **Anti-Fabrication Claim Audit & Grounded Paper Writing:** `labloop audit` cross-checks every `[H###/run_id] key=value` citation across `wiki/findings.md`, `reports/research_report.md`, `paper/claims.md`, and `paper/draft.md` against raw `metrics.json` on disk and enforces `SIM_VALIDATED` vs. `HARDWARE_VALIDATED` boundaries.
+- **Multi-Agent Work Session Support:** `labloop session setup` configures skills (workspace or global, `all`/`core`/`workspace` profiles, or native plugin bundles), `/labloop-*` commands/prompts, lifecycle hooks (`SessionStart` context injection, `PreToolUse` hardware safety guard, `Stop` auto-mode continuation), and cross-model reviewer presets across **Antigravity**, **Claude Code**, and **Codex CLI** (see [`docs/AGENT_SESSIONS.md`](docs/AGENT_SESSIONS.md)).
 
 ## Quickstart
 
@@ -51,9 +52,10 @@ uv run labloop init \
 # Check Python, Git, CUDA/nvidia-smi, SSH/sync, and workspace health
 uv run labloop doctor --root path/to/my-project
 
-# Install all 22 skills into a target repo (copy or symlink)
-# Writes .agents/skills/ (antigravity/codex/cursor), .claude/skills/ (claude),
-# plus pointer blocks in AGENTS.md, CLAUDE.md, and .cursor/rules/labloop.mdc
+# Configure skills, /labloop-* commands/prompts, and lifecycle hooks for your agent session
+uv run labloop session setup --dest path/to/my-project --targets antigravity,claude,codex
+
+# Or install skills only (copy or symlink; optional --scope global, --profile workspace)
 uv run labloop install-skills --dest path/to/my-project --targets antigravity,claude --mode copy
 
 # Drive the loop deterministically one tick at a time
@@ -80,7 +82,8 @@ uv run labloop next --root path/to/my-project --json
 | `labloop decide <hyp_id>` | Evaluate `PROCEED / REFINE / VERIFY / PIVOT / ESCALATE_HUMAN` + Fork-and-Flush brief |
 | `labloop safety-approve <hyp_id> <run_id>` | Interactive human safety sign-off token for ROS 2 / real-robot runs |
 | `labloop audit <markdown_file>` | Anti-fabrication verifier checking cited `[H###/run_id] key=value` claims against `metrics.json` |
-| `labloop install-skills` | Copy or symlink all 22 skills + `references/` + `scripts/` into agent workspaces |
+| `labloop install-skills` | Copy or symlink skills (`--scope workspace\|global`, `--profile all\|core\|workspace`) into agent workspaces |
+| `labloop session setup / context / launch-cmd / hook` | Configure skills, `/labloop-*` commands/prompts, plugins, lifecycle hooks (`SessionStart`/`PreToolUse`/`Stop`), and launcher specs for Antigravity, Claude Code & Codex |
 
 ## 22-Skill Suite
 
@@ -153,6 +156,7 @@ uv run pytest -v
 ## Documentation & Licensing
 
 - [`docs/WORKFLOW_GUIDE.md`](docs/WORKFLOW_GUIDE.md) — End-to-end research loop, early drop, parallel sub-agent, and paper-writing playbook
+- [`docs/AGENT_SESSIONS.md`](docs/AGENT_SESSIONS.md) — Antigravity, Claude Code, and Codex CLI session setup, hooks, plugins, and cross-model pairing
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — Branch, code review, PR, CI/regression, squash-and-merge, and branch cleanup workflow
 - [`AGENTS.md`](AGENTS.md) — Agent operating contract and core invariants
 - [`UPSTREAM.md`](UPSTREAM.md) — Commit-SHA pins and file mapping across the 7 upstream repositories

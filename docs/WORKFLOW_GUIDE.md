@@ -26,8 +26,10 @@ Initialize a workspace, verify environment health, and install the 22 skills int
 ```powershell
 labloop init --root path\to\project --domains dl_training,computer_vision --mode hybrid --goal "..." --metric primary_metric
 labloop doctor --root path\to\project
-labloop install-skills --dest path\to\project --targets antigravity,claude
+labloop session setup --dest path\to\project --targets antigravity,claude,codex
 ```
+
+> **Multi-Agent Session Support:** See [`docs/AGENT_SESSIONS.md`](AGENT_SESSIONS.md) for `--scope global`, `--profile workspace`, native `--as-plugin` bundles, `/labloop-*` slash commands/prompts, lifecycle hooks (`SessionStart`, `PreToolUse` hardware guard, `Stop` auto-mode continuation), and cross-model reviewer CLI presets.
 
 ### Domain Mixin Routing (`labloop.yaml -> domains`)
 
