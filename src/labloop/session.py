@@ -47,6 +47,7 @@ PUBLICATION_SKILLS: tuple[str, ...] = (
     "paper-writing",
     "paper-figures",
     "citation-and-claim-audit",
+    "paper-improvement-loop",
     "rebuttal-and-revision",
 )
 
@@ -79,6 +80,7 @@ ACTION_SKILL_MAP: dict[str, list[str]] = {
         "paper-writing",
         "paper-figures",
         "citation-and-claim-audit",
+        "paper-improvement-loop",
         "rebuttal-and-revision",
     ],
     "HARD_STOP": ["failure-repair", "auto-review-audit"],

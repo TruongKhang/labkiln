@@ -1,6 +1,6 @@
 # Multi-Agent Work Session Guide (Antigravity, Claude Code & Codex CLI)
 
-`labloop` ships first-class session integration so the same **22-skill suite**, deterministic state machine, lifecycle hooks, hardware safety guards, and reusable slash commands work identically across **Antigravity**, **Claude Code**, and **Codex CLI**.
+`labloop` ships first-class session integration so the same **23-skill suite**, deterministic state machine, lifecycle hooks, hardware safety guards, and reusable slash commands work identically across **Antigravity**, **Claude Code**, and **Codex CLI**.
 
 ---
 
@@ -46,7 +46,8 @@ Installed to `.claude/commands/` (Claude Code) and `.codex/prompts/` (Codex CLI)
 - **`/labloop-drop`** — Early-drop a hypothesis (`worse_than_baseline` vs. `duplicate_prior_work`) and backtrack.
 - **`/labloop-review`** — Fresh-context cross-model review (`labloop review` → `--record-json` → `decide`).
 - **`/labloop-pivot`** — Fresh-context Fork-and-Flush pivot from `labloop session context --flush`.
-- **`/labloop-paper`** — Transition verified `SYNTHESIZE_REPORT` results into `paper-writing`, `paper-figures`, `citation-and-claim-audit`, and `rebuttal-and-revision`.
+- **`/labloop-paper`** — Transition verified `SYNTHESIZE_REPORT` results into `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `paper-improvement-loop`, and `rebuttal-and-revision`.
+- **`/labloop-polish`** — Run a fresh-context multi-round `paper-improvement-loop` round (`labloop paper-review`, `REVIEWER_BIAS_GUARD = true`).
 
 ---
 

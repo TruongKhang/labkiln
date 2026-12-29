@@ -1,6 +1,6 @@
 # LabLoop End-to-End Research & Paper-Writing Workflow Guide
 
-This guide explains how to operate `labloop`'s **22-skill suite** (**14 core skills [10 research loop + 4 publication pipeline] + 8 composable domain mixins**) across the full scientific lifecycle—from workspace initialization and baseline anchoring (`H000`) through literature discovery, idea ranking, experiment execution, failure forensics, early idea dropping and backtracking, statistical reporting, grounded paper writing, figures, citation auditing, and rebuttals.
+This guide explains how to operate `labloop`'s **23-skill suite** (**15 core skills [10 research loop + 5 publication pipeline] + 8 composable domain mixins**) across the full scientific lifecycle—from workspace initialization and baseline anchoring (`H000`) through literature discovery, idea ranking, experiment execution, failure forensics, early idea dropping and backtracking, statistical reporting, grounded paper writing, figures, citation auditing, multi-round improvement loops, and rebuttals.
 
 ---
 
@@ -21,7 +21,7 @@ This guide explains how to operate `labloop`'s **22-skill suite** (**14 core ski
 
 ## 2. Setup & Domain Mixin Routing
 
-Initialize a workspace, verify environment health, and install the 22 skills into your agent workspace (Antigravity, Claude Code, Codex, or Cursor):
+Initialize a workspace, verify environment health, and install the 23 skills into your agent workspace (Antigravity, Claude Code, Codex, or Cursor):
 
 ```powershell
 labloop init --root path\to\project --domains dl_training,computer_vision --mode hybrid --goal "..." --metric primary_metric
@@ -297,7 +297,7 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
 
 ## 9. Stage 6: Transition to Paper Writing & Publication Pipeline
 
-**Skills:** `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `rebuttal-and-revision`
+**Skills:** `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `paper-improvement-loop`, `rebuttal-and-revision`
 
 ### Exact Entry Criteria (All Must Hold)
 1. `labloop next --json` returns `SYNTHESIZE_REPORT` (a `VALIDATED` hypothesis has reached or surpassed goal metrics with passing multi-seed Tier-2 runs).
@@ -323,8 +323,8 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
    labloop audit paper/claims.md
    labloop audit paper/draft.md
    ```
-5. **Fresh-Context Cross-Model Type-B Paper Review & Rebuttal (`rebuttal-and-revision`):**
-   In accordance with `auto-review-audit/references/acceptance-gate.md`, run an independent fresh-context cross-model review over `paper/draft.md` and `paper/claims.md` checking claim-to-evidence alignment, overclaiming (`SIM_VALIDATED` vs `HARDWARE_VALIDATED`), baseline/ablation fairness, and honest limitations. Route any requested experiments back into `labloop` as bounded `VERIFY` probes, draft point-by-point responses (`paper/rebuttal.md`), and re-audit before marking submission-ready.
+5. **Multi-Round, Multi-Agent Paper Polish (`paper-improvement-loop`) & Rebuttal (`rebuttal-and-revision`):**
+   Run 1–2 rounds of `labloop paper-review` (`REVIEWER_BIAS_GUARD = true`, fresh zero-history reviewer context(s) per round, never passing `paper/PAPER_IMPROVEMENT_LOG.md` back to reviewers). Configure parallel reviewers in `labloop.yaml -> reviewer.paper_reviewers` or pass `--personas`, enforce optional prose-only guards via `--check-whitelist`, and route any requested new experiments through **`rebuttal-and-revision`** (`VERIFY` probes) before submission freeze.
 
 ---
 
@@ -363,4 +363,4 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
 | **Execution & Triage** | `experiment-bridge`, `failure-repair` | `labloop run`, `labloop sentinel [--live]`, `labloop logs / pull / abort`, `skills/failure-repair/scripts/triage_run.py` | `experiments/<H###>/runs/<run_id>/`, `live_metrics.jsonl`, `metrics.json`, `sentinel_report.json` |
 | **Review, Drop & Pivot** | `auto-review-audit`, `research-pipeline` | `labloop review [--record-json]`, `labloop decide [--falsified]`, `labloop hyp drop --reason-type ...`, `labloop next --json` | `.labloop/reviews/`, `.labloop/advisor/<H###>_pivot_brief.md`, `wiki/lessons.yaml`, `.labloop/ledger.jsonl` |
 | **Stats & Report** | `trial-eval-and-report` | `skills/trial-eval-and-report/scripts/trial_stats.py`, `skills/trial-eval-and-report/scripts/build_report_skeleton.py`, `labloop safety-approve`, `labloop audit` | `reports/research_report.md`, `wiki/findings.md`, `.labloop/safety_tokens/` |
-| **Paper Writing** | `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `rebuttal-and-revision` | `skills/paper-writing/scripts/build_paper_claims.py`, `skills/paper-figures/scripts/figure_renderer.py`, `skills/citation-and-claim-audit/scripts/cx_verify.py`, `labloop audit` | `paper/claims.md`, `paper/outline.md`, `paper/sections/*.md`, `paper/figures/*`, `paper/draft.md`, `paper/rebuttal.md` |
+| **Paper Writing** | `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `paper-improvement-loop`, `rebuttal-and-revision` | `skills/paper-writing/scripts/build_paper_claims.py`, `skills/paper-figures/scripts/figure_renderer.py`, `skills/citation-and-claim-audit/scripts/cx_verify.py`, `labloop paper-review`, `labloop audit` | `paper/claims.md`, `paper/outline.md`, `paper/sections/*.md`, `paper/figures/*`, `paper/draft.md`, `paper/PAPER_IMPROVEMENT_LOG.md`, `paper/rebuttal.md` |

@@ -105,6 +105,16 @@ class ComputeConfig(BaseModel):
     )
 
 
+class PaperReviewerEntry(BaseModel):
+    name: str
+    persona: str = "independent skeptical senior reviewer"
+    mode: Literal["packet", "cli", "openai_compat"] = "packet"
+    command: str = ""
+    api_base_url: str = ""
+    api_key_env: str = "OPENAI_API_KEY"
+    model: str = ""
+
+
 class ReviewerConfig(BaseModel):
     mode: Literal["packet", "cli", "openai_compat"] = "packet"
     command: str = ""
@@ -112,6 +122,9 @@ class ReviewerConfig(BaseModel):
     api_key_env: str = "OPENAI_API_KEY"
     model: str = ""
     min_score: float = 6.5
+    paper_reviewers: list[PaperReviewerEntry] = Field(default_factory=list)
+    paper_max_rounds: int = 2
+    paper_target_score: float = 7.5
 
 
 class SafetyConfig(BaseModel):

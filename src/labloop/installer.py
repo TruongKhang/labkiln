@@ -21,15 +21,16 @@ POINTER_BLOCK = f"""{POINTER_START}
 ## LabLoop Research Harness Integration
 
 This workspace uses `labloop` for idea-in-the-loop ML, Computer Vision, and Robotics research
-(22 skills: 10 core research-loop + 4 publication-pipeline + 8 composable domain mixins):
+(23 skills: 10 core research-loop + 5 publication-pipeline + 8 composable domain mixins):
 - State files: `labloop.yaml`, `problem_state.yaml`, `idea_pool.json`, `research_tree.json`,
   `wiki/lessons.yaml`, `.labloop/ledger.jsonl`.
 - Start sessions with `labloop session context` and ticks with `labloop next --json`; activate
   **`research-pipeline`** plus every domain mixin in `labloop.yaml -> domains`, and invoke
-  **`paper-writing`**, **`paper-figures`**, **`citation-and-claim-audit`**, and
-  **`rebuttal-and-revision`** once `SYNTHESIZE_REPORT` is reached with verified metrics.
+  **`paper-writing`**, **`paper-figures`**, **`citation-and-claim-audit`**,
+  **`paper-improvement-loop`**, and **`rebuttal-and-revision`** once `SYNTHESIZE_REPORT` is
+  reached with verified metrics.
 - Reusable session prompts/commands: `/labloop-tick`, `/labloop-status`, `/labloop-drop`,
-  `/labloop-review`, `/labloop-pivot`, `/labloop-paper`.
+  `/labloop-review`, `/labloop-pivot`, `/labloop-paper`, `/labloop-polish`.
 - Always anchor baseline `H000` before ideation, commit before verify on `labloop/hyp-<id>`,
   separate `INVALID_HARNESS`/`INFRA_ERROR` from scientific falsification, run fresh-context
   Fork-and-Flush on `PIVOT`, and never bypass `labloop safety-approve` for real-robot/ROS 2 runs.
@@ -80,9 +81,17 @@ SESSION_COMMANDS: dict[str, str] = {
         "Verify `labloop next --json` returns `SYNTHESIZE_REPORT` and `labloop audit "
         "reports/research_report.md` passes. Run `python "
         "skills/paper-writing/scripts/build_paper_claims.py --root . --out paper/claims.md`, "
-        "activate **`paper-writing`**, **`paper-figures`**, **`citation-and-claim-audit`**, and "
-        "**`rebuttal-and-revision`**, and ensure every numeric claim cites `[H###/run_id] "
-        "key=value` and passes `labloop audit`.\n"
+        "activate **`paper-writing`**, **`paper-figures`**, **`citation-and-claim-audit`**, "
+        "**`paper-improvement-loop`**, and **`rebuttal-and-revision`**, and ensure every numeric "
+        "claim cites `[H###/run_id] key=value` and passes `labloop audit`.\n"
+    ),
+    "labloop-polish": (
+        "---\ndescription: Run a fresh-context multi-round paper-improvement-loop round\n---\n\n"
+        "Activate **`paper-improvement-loop`**. Run `labloop paper-review` (with optional "
+        "`--personas` or configured `reviewer.paper_reviewers`). Never pass "
+        "`paper/PAPER_IMPROVEMENT_LOG.md` or writer summaries to reviewers (`REVIEWER_BIAS_GUARD` "
+        "= true). Apply fixes, re-run `labloop audit`, and stop on `STOP_READY` or "
+        "`STOP_MAX_ROUNDS`.\n"
     ),
 }
 
@@ -331,7 +340,7 @@ def build_plugin_bundle(
                 "name": "labloop",
                 "description": (
                     "Idea-in-the-loop ML, Computer Vision, and Robotics research harness "
-                    "(22 skills, lifecycle hooks, and hardware safety guards)."
+                    "(23 skills, lifecycle hooks, and hardware safety guards)."
                 ),
                 "repository": _REPO_URL,
             },

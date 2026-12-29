@@ -1,8 +1,8 @@
 # labloop
 
-Idea-in-the-loop research harness and portable **22-skill** agent suite for **Machine Learning, Computer Vision, and Robotics**.
+Idea-in-the-loop research harness and portable **23-skill** agent suite for **Machine Learning, Computer Vision, and Robotics**.
 
-`labloop` pairs a deterministic Python 3.12 state-machine CLI with 22 progressive-disclosure `SKILL.md` packages (**14 core skills [10 research loop + 4 publication pipeline] + 8 composable domain mixins**) backed by **119 vendored upstream reference/script files** from 7 permissive (`MIT` / `Apache-2.0`) upstream repositories (see [`UPSTREAM.md`](UPSTREAM.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
+`labloop` pairs a deterministic Python 3.12 state-machine CLI with 23 progressive-disclosure `SKILL.md` packages (**15 core skills [10 research loop + 5 publication pipeline] + 8 composable domain mixins**) backed by **120 vendored upstream reference/script files** from 7 permissive (`MIT` / `Apache-2.0`) upstream repositories (see [`UPSTREAM.md`](UPSTREAM.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)).
 
 > **Start Here:** See [`docs/WORKFLOW_GUIDE.md`](docs/WORKFLOW_GUIDE.md) for the step-by-step lifecycle guide (baseline → literature/ideation → planning → execution → early dropping & backtracking → parallel sub-agents → statistical report → grounded paper writing) and [`AGENTS.md`](AGENTS.md) for the agent operating contract.
 
@@ -79,15 +79,16 @@ uv run labloop next --root path/to/my-project --json
 | `labloop logs / pull / wait / abort <run_id>` | Monitor, pull bounded artifacts, wait, or PGID-kill detached runs |
 | `labloop sentinel <run_id> [--live]` | Run composable Core + Domain Sentinels or live curve watchdog vs. `H000` |
 | `labloop review <hyp_id> [--record-json <file>]` | Generate fresh-context review packet, validate/record external JSON verdict, or invoke CLI / OpenAI-compatible reviewer |
+| `labloop paper-review [--personas ...] [--record-json <file>] [--check-whitelist <file>]` | Run fresh-context multi-round, multi-agent paper polish loop (`REVIEWER_BIAS_GUARD = true`) with mandatory `labloop audit` gate |
 | `labloop decide <hyp_id>` | Evaluate `PROCEED / REFINE / VERIFY / PIVOT / ESCALATE_HUMAN` + Fork-and-Flush brief |
 | `labloop safety-approve <hyp_id> <run_id>` | Interactive human safety sign-off token for ROS 2 / real-robot runs |
 | `labloop audit <markdown_file>` | Anti-fabrication verifier checking cited `[H###/run_id] key=value` claims against `metrics.json` |
 | `labloop install-skills` | Copy or symlink skills (`--scope workspace\|global`, `--profile all\|core\|workspace`) into agent workspaces |
 | `labloop session setup / context / launch-cmd / hook` | Configure skills, `/labloop-*` commands/prompts, plugins, lifecycle hooks (`SessionStart`/`PreToolUse`/`Stop`), and launcher specs for Antigravity, Claude Code & Codex |
 
-## 22-Skill Suite
+## 23-Skill Suite
 
-### Core Research Loop & Publication Pipeline Skills (14)
+### Core Research Loop & Publication Pipeline Skills (15)
 
 | Skill | Role | Bundled Helper Script(s) |
 | :--- | :--- | :--- |
@@ -104,6 +105,7 @@ uv run labloop next --root path/to/my-project --json
 | [`paper-writing`](skills/paper-writing/SKILL.md) | Markdown-first manuscript pipeline (`claims.md` → `outline.md` → `sections/*.md` → `draft.md`, LaTeX venue starters) | [`build_paper_claims.py`](skills/paper-writing/scripts/build_paper_claims.py) |
 | [`paper-figures`](skills/paper-figures/SKILL.md) | Code-rendered plots, Pareto/CI charts, stage funnels, and architecture diagrams in `paper/figures/` | [`figure_renderer.py`](skills/paper-figures/scripts/figure_renderer.py) |
 | [`citation-and-claim-audit`](skills/citation-and-claim-audit/SKILL.md) | Independent BibTeX/DOI/arXiv verification and `labloop audit` paper-to-evidence grounding gate | [`cx_verify.py`](skills/citation-and-claim-audit/scripts/cx_verify.py) |
+| [`paper-improvement-loop`](skills/paper-improvement-loop/SKILL.md) | Multi-round, fresh-context multi-agent review → fix → re-audit polish loop (`REVIEWER_BIAS_GUARD = true`, edit whitelist) | — |
 | [`rebuttal-and-revision`](skills/rebuttal-and-revision/SKILL.md) | Reviewer critique matrix, bounded `VERIFY` probes, point-by-point rebuttals, and revision diffs | — |
 
 ### Composable Domain Mixins (8)
@@ -140,7 +142,7 @@ Ready-to-copy `labloop.yaml` presets in `templates/examples/`:
 GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs **`Lint & Skills`** (Python 3.12) and **`Regression Tests`** (Python 3.11 & 3.12 matrix with `pytest -v` + a live CLI smoke check) on every PR to `main`:
 
 ```bash
-# 1. Verify all 119 vendored upstream files and all 22 SKILL.md relative links
+# 1. Verify all 120 vendored upstream files and all 23 SKILL.md relative links
 uv run python scripts/sync_upstream_skills.py --check
 
 # 2. Lint source, tests, templates, scripts, and standalone skill helper scripts

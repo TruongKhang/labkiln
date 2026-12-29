@@ -39,6 +39,8 @@ fabricated numbers, strict dev-vs-held-out honesty, and fresh-context cross-mode
 - **`paper-figures`** — code-rendered plots, Pareto/CI charts, and diagrams in `paper/figures/`.
 - **`citation-and-claim-audit`** — independent bibliography verification (`cx_verify.py`) and
   `labloop audit` grounding gate.
+- **`paper-improvement-loop`** — multi-round, fresh-context multi-agent review → fix → re-audit
+  polish loop via `labloop paper-review` (`REVIEWER_BIAS_GUARD = true`).
 - **`rebuttal-and-revision`** — reviewer critique matrix, bounded `VERIFY` probes, and
   point-by-point rebuttals.
 
@@ -110,10 +112,11 @@ Classify stop gates strictly per **`auto-review-audit`** (`acceptance-gate.md`) 
    ```
    All three must exit `0` with zero violations. If `paper/main.tex` is exported, verify LaTeX
    compilation returns `0` and numeric values in tables match `paper/claims.md`.
-2. **Type-B Cross-Model Paper Review (Mandatory Before Submission-Ready):**
-   Spawn a **fresh-context reviewer from a different model family** (zero drafting chat history)
-   given ONLY file paths: `paper/claims.md`, `paper/draft.md`, `reports/research_report.md`, and
-   `wiki/lessons.yaml`. Verify:
+2. **Type-B Cross-Model Paper Review & Multi-Round Polish (Mandatory Before Submission-Ready):**
+   Use **`paper-improvement-loop`** (`labloop paper-review`, `REVIEWER_BIAS_GUARD = true`) to run
+   1–2 fresh-context cross-model reviewer rounds (zero drafting chat history; single or parallel
+   multi-persona panel) given ONLY file paths: `paper/claims.md`, `paper/draft.md`,
+   `reports/research_report.md`, and `wiki/lessons.yaml`. Verify:
    - Every quantitative claim is strictly scoped to its `SIM_VALIDATED` vs real-robot regime.
    - No overclaiming beyond held-out splits, seeds, or verified baselines/ablations.
    - Limitations, safety stops, and negative/dropped directions are reported honestly.

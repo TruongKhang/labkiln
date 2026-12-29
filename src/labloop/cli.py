@@ -38,6 +38,11 @@ from labloop.models import (
     ReviewResult,
     SentinelStatus,
 )
+from labloop.paper_review import (
+    check_git_diff_against_whitelist,
+    record_paper_review_json,
+    run_paper_review_round,
+)
 from labloop.review import _extract_json_object, run_review
 from labloop.runners.base import JobState, RunSpec, list_job_records, load_job_record
 from labloop.runners.local import abort_local, query_nvidia_smi_vram_mb, reconcile_local, run_local
@@ -1078,6 +1083,110 @@ def review(
             "Reviewer mode is `packet`. Save JSON verdict to "
             f"{paths.reviews_dir / f'{hyp_id}_review_result.json'}."
         )
+
+
+@app.command("paper-review")
+def paper_review_cmd(
+    round_num: Annotated[int | None, typer.Option("--round")] = None,
+    max_rounds: Annotated[int | None, typer.Option("--max-rounds")] = None,
+    target_score: Annotated[float | None, typer.Option("--target-score")] = None,
+    paper_dir: Annotated[Path, typer.Option("--paper-dir")] = Path("paper"),
+    draft: Annotated[str, typer.Option("--draft")] = "draft.md",
+    claims: Annotated[str, typer.Option("--claims")] = "claims.md",
+    venue: Annotated[str, typer.Option("--venue")] = "",
+    personas: Annotated[
+        str,
+        typer.Option("--personas", help="Comma-separated reviewer personas to fan out."),
+    ] = "",
+    record_json: Annotated[
+        Path | None,
+        typer.Option("--record-json", help="Validate & record an external PaperReviewItem JSON."),
+    ] = None,
+    reviewer_name: Annotated[str | None, typer.Option("--reviewer-name")] = None,
+    check_whitelist: Annotated[
+        Path | None,
+        typer.Option("--check-whitelist", help="Verify git diff against a YAML/JSON whitelist."),
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Run a fresh-context multi-agent paper review round or check an edit whitelist."""
+    paths = _ws(root)
+    resolved_paper_dir = paper_dir if paper_dir.is_absolute() else (paths.root / paper_dir)
+
+    if check_whitelist is not None:
+        wl_path = (
+            check_whitelist if check_whitelist.is_absolute() else (paths.root / check_whitelist)
+        )
+        try:
+            violations = check_git_diff_against_whitelist(paths.root, resolved_paper_dir, wl_path)
+        except Exception as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=1) from exc
+        if as_json:
+            typer.echo(json.dumps({"passed": len(violations) == 0, "violations": violations}))
+        elif violations:
+            for v in violations:
+                console.print(f"[red]VIOLATION:[/red] {v}")
+        else:
+            console.print("[green]Edit whitelist check PASSED.[/green]")
+        if violations:
+            raise typer.Exit(code=2)
+        return
+
+    if record_json is not None:
+        rec_path = record_json if record_json.is_absolute() else (paths.root / record_json)
+        try:
+            summary = record_paper_review_json(
+                paths,
+                rec_path,
+                paper_dir=resolved_paper_dir,
+                draft_file=draft,
+                claims_file=claims,
+                round_num=round_num,
+                reviewer_name=reviewer_name,
+                max_rounds=max_rounds,
+                target_score=target_score,
+            )
+        except Exception as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=1) from exc
+    else:
+        persona_list = [p.strip() for p in personas.split(",") if p.strip()] or None
+        try:
+            summary = run_paper_review_round(
+                paths,
+                paper_dir=resolved_paper_dir,
+                draft_file=draft,
+                claims_file=claims,
+                round_num=round_num,
+                max_rounds=max_rounds,
+                target_score=target_score,
+                venue=venue,
+                personas=persona_list,
+            )
+        except Exception as exc:
+            console.print(f"[red]{exc}[/red]")
+            raise typer.Exit(code=1) from exc
+
+    if as_json:
+        typer.echo(summary.model_dump_json(indent=2))
+    else:
+        score_str = f"{summary.mean_score:.2f}/10" if summary.mean_score is not None else "pending"
+        console.print(
+            f"[bold cyan]Paper Round {summary.round_num}/{summary.max_rounds}[/bold cyan] — "
+            f"decision=[bold]{summary.decision}[/bold] | mean={score_str} | "
+            f"log={summary.log_path}"
+        )
+        if summary.audit_violations:
+            for v in summary.audit_violations:
+                console.print(f"[red]AUDIT:[/red] {v}")
+        elif summary.decision == "AWAITING_REVIEWS":
+            for pkt in summary.packet_paths:
+                console.print(f"Packet: {pkt}")
+
+    if summary.decision == "FIX_AUDIT_FIRST":
+        raise typer.Exit(code=2)
 
 
 @app.command()
