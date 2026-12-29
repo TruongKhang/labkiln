@@ -1,4 +1,4 @@
-"""Tests validating all 22 skills, YAML frontmatter, relative links, and multi-agent installer."""
+"""Tests validating all 23 skills, YAML frontmatter, relative links, and multi-agent installer."""
 
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ EXPECTED_SKILLS = {
     "paper-writing",
     "paper-figures",
     "citation-and-claim-audit",
+    "paper-improvement-loop",
     "rebuttal-and-revision",
     "ml-training-distributed",
     "vision-and-perception",
@@ -39,8 +40,8 @@ EXPECTED_SKILLS = {
 }
 
 
-def test_all_22_skills_have_valid_frontmatter_and_no_broken_links() -> None:
-    assert len(EXPECTED_SKILLS) == 22
+def test_all_23_skills_have_valid_frontmatter_and_no_broken_links() -> None:
+    assert len(EXPECTED_SKILLS) == 23
     found = {p.name for p in SKILLS_DIR.iterdir() if p.is_dir() and (p / "SKILL.md").exists()}
     assert found == EXPECTED_SKILLS
 
@@ -62,8 +63,8 @@ def test_installer_multi_agent_copy(tmp_path: Path) -> None:
     res = install_skills(
         tmp_path, targets=["antigravity", "claude", "codex", "cursor"], mode="copy"
     )
-    assert len(res["antigravity"]) == 22
-    assert len(res["claude"]) == 22
+    assert len(res["antigravity"]) == 23
+    assert len(res["claude"]) == 23
     assert (tmp_path / ".agents" / "skills" / "research-pipeline" / "SKILL.md").exists()
     assert (tmp_path / ".agents" / "skills" / "paper-writing" / "SKILL.md").exists()
     assert (
@@ -87,6 +88,15 @@ def test_installer_multi_agent_copy(tmp_path: Path) -> None:
         tmp_path / ".agents" / "skills" / "citation-and-claim-audit" / "scripts" / "cx_verify.py"
     ).exists()
     assert (tmp_path / ".agents" / "skills" / "rebuttal-and-revision" / "SKILL.md").exists()
+    assert (tmp_path / ".agents" / "skills" / "paper-improvement-loop" / "SKILL.md").exists()
+    assert (
+        tmp_path
+        / ".agents"
+        / "skills"
+        / "paper-improvement-loop"
+        / "references"
+        / "aris-auto-paper-improvement-loop.md"
+    ).exists()
     assert (
         tmp_path
         / ".agents"

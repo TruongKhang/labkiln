@@ -28,7 +28,7 @@ This repository uses **`labloop`** for idea-in-the-loop ML, Computer Vision, and
   - `robotics_vla` → `lerobot-imitation-vla`
   - `ros2_real` → `ros2-bringup` + `physical-safety-protocol`
 - Core research-loop skills (10): `research-wiki`, `research-lit`, `idea-discovery`, `novelty-and-rank`, `experiment-plan`, `experiment-bridge`, `failure-repair`, `auto-review-audit`, `trial-eval-and-report` (+ `research-pipeline`).
-- Publication-pipeline skills (4): `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `rebuttal-and-revision`.
+- Publication-pipeline skills (5): `paper-writing`, `paper-figures`, `citation-and-claim-audit`, `paper-improvement-loop`, `rebuttal-and-revision`.
 - End-to-end lifecycle & parallel playbook: [`docs/WORKFLOW_GUIDE.md`](docs/WORKFLOW_GUIDE.md).
 
 ## Repository Development & Git/PR Workflow

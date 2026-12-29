@@ -1,7 +1,7 @@
 # Upstream Skill & Reference Attribution (`UPSTREAM.md`)
 
 Pinned MIT / Apache-2.0 upstream sources vendored and combined into `labloop`.
-Total vendored reference/script files: **119**.
+Total vendored reference/script files: **120**.
 
 | Key | Repository | License | Pinned Commit SHA |
 | :--- | :--- | :--- | :--- |
@@ -136,3 +136,4 @@ Total vendored reference/script files: **119**.
 | `orchestra` | `18-multimodal/openvla-oft/references/config-troubleshooting.md` | `lerobot-imitation-vla/references/openvla-oft-troubleshooting.md` |
 | `orchestra` | `18-multimodal/openvla-oft/references/libero-workflow.md` | `lerobot-imitation-vla/references/openvla-oft-libero.md` |
 | `orchestra` | `18-multimodal/cosmos-policy/references/libero-commands.md` | `lerobot-imitation-vla/references/cosmos-policy-libero.md` |
+| `aris` | `skills/auto-paper-improvement-loop/SKILL.md` | `paper-improvement-loop/references/aris-auto-paper-improvement-loop.md` |

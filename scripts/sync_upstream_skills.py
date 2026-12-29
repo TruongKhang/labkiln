@@ -675,6 +675,12 @@ MANIFEST: list[tuple[str, str, str]] = [
         "18-multimodal/cosmos-policy/references/libero-commands.md",
         "lerobot-imitation-vla/references/cosmos-policy-libero.md",
     ),
+    # --- Publication Pipeline: paper-improvement-loop (1) ---
+    (
+        "aris",
+        "skills/auto-paper-improvement-loop/SKILL.md",
+        "paper-improvement-loop/references/aris-auto-paper-improvement-loop.md",
+    ),
 ]
 
 LINK_RE = re.compile(r"\[[^\]]+\]\(((?:references|scripts)/[^)#]+)\)")

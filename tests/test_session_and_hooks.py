@@ -44,7 +44,7 @@ def test_domain_and_profile_skill_resolution() -> None:
     assert resolve_skills_for_profile("all") is None
     core = resolve_skills_for_profile("core")
     assert core == set(CORE_RESEARCH_SKILLS + PUBLICATION_SKILLS)
-    assert len(core) == 14
+    assert len(core) == 15
 
     ws_skills = resolve_skills_for_profile(
         "workspace", [DomainType.ISAAC_LAB, DomainType.RL_CONTROL]
@@ -53,7 +53,7 @@ def test_domain_and_profile_skill_resolution() -> None:
     assert "isaac-sim-lab" in ws_skills
     assert "robot-rl" in ws_skills
     assert "mujoco-gpu-sim" not in ws_skills
-    assert len(ws_skills) == 16
+    assert len(ws_skills) == 17
 
     with pytest.raises(ValueError):
         resolve_skills_for_profile("invalid-profile")
@@ -249,8 +249,8 @@ def test_setup_agent_sessions_workspace_idempotent_and_preserves_user_config(
             with_commands=True,
             labloop_cmd="uv run labloop",
         )
-        assert len(summary["installed_skills"]["antigravity"]) == 16
-        assert len(summary["installed_skills"]["claude"]) == 16
+        assert len(summary["installed_skills"]["antigravity"]) == 17
+        assert len(summary["installed_skills"]["claude"]) == 17
 
     # Check Antigravity hooks preserved custom hook and used camelCase
     ag_data = json.loads(ag_hooks.read_text(encoding="utf-8"))
@@ -269,8 +269,10 @@ def test_setup_agent_sessions_workspace_idempotent_and_preserves_user_config(
     # Commands and prompts generated
     assert (tmp_path / ".claude" / "commands" / "labloop-tick.md").exists()
     assert (tmp_path / ".claude" / "commands" / "labloop-paper.md").exists()
+    assert (tmp_path / ".claude" / "commands" / "labloop-polish.md").exists()
     assert (tmp_path / ".codex" / "prompts" / "labloop-tick.md").exists()
     assert (tmp_path / ".codex" / "prompts" / "labloop-pivot.md").exists()
+    assert (tmp_path / ".codex" / "prompts" / "labloop-polish.md").exists()
 
 
 def test_setup_agent_sessions_plugin_and_global_scope(tmp_path: Path) -> None:
@@ -286,7 +288,7 @@ def test_setup_agent_sessions_plugin_and_global_scope(tmp_path: Path) -> None:
         as_plugin=True,
         profile="core",
     )
-    assert len(res_plugin["installed_skills"]["antigravity"]) == 14
+    assert len(res_plugin["installed_skills"]["antigravity"]) == 15
     assert (ws / ".agents" / "plugins" / "labloop" / "plugin.json").exists()
     assert (ws / ".agents" / "plugins" / "labloop" / "hooks.json").exists()
     assert (ws / ".agents" / "plugins" / "labloop" / "rules" / "AGENTS.md").exists()
@@ -305,7 +307,7 @@ def test_setup_agent_sessions_plugin_and_global_scope(tmp_path: Path) -> None:
         profile="core",
         home_dir=home,
     )
-    assert len(installed["antigravity"]) == 14
+    assert len(installed["antigravity"]) == 15
     assert (home / ".gemini" / "config" / "skills" / "research-pipeline" / "SKILL.md").exists()
     assert (home / ".claude" / "skills" / "paper-writing" / "SKILL.md").exists()
     assert (home / ".codex" / "skills" / "paper-figures" / "SKILL.md").exists()
@@ -332,7 +334,7 @@ def test_session_cli_commands_and_doctor(tmp_path: Path) -> None:
     )
     assert setup_res.exit_code == 0
     payload = json.loads(setup_res.output)
-    assert len(payload["installed_skills"]["antigravity"]) == 15
+    assert len(payload["installed_skills"]["antigravity"]) == 16
 
     ctx_res = runner.invoke(app, ["session", "context", "--root", r_str, "--json"])
     assert ctx_res.exit_code == 0
