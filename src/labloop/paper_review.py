@@ -7,6 +7,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -16,7 +17,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, Field
 
-from labloop.audit import audit_markdown_claims
+from labloop.audit import audit_markdown_claims, audit_text_claims
 from labloop.models import (
     FailureCategory,
     PaperReviewerEntry,
@@ -46,6 +47,216 @@ _FORBIDDEN_OP_PATTERNS: dict[str, re.Pattern[str]] = {
     "new_theorem_env": re.compile(r"\\begin\{(?:theorem|lemma|proposition|corollary)\*?\}"),
     "numerical_claim": re.compile(r"\b\d+(?:\.\d+)?%?\b"),
 }
+
+_LATEX_COMMENT_RE = re.compile(r"(?<!\\)%.*$")
+_LATEX_INPUT_RE = re.compile(r"\\(?:input|include)\s*\{([^}]+)\}")
+_LATEX_DOC_RE = re.compile(r"\\documentclass\b")
+_SKIP_DISCOVERY_DIRS: frozenset[str] = frozenset(
+    {".git", ".labloop", ".venv", "__pycache__", "node_modules", ".agents", ".claude", ".codex"}
+)
+_EXCLUDED_PAPER_MDS: frozenset[str] = frozenset(
+    {"claims.md", "outline.md", "paper_improvement_log.md"}
+)
+
+
+def _strip_latex_comment(line: str) -> str:
+    return _LATEX_COMMENT_RE.sub("", line)
+
+
+def _resolve_latex_target(ref: str, root_dir: Path, current_dir: Path) -> Path | None:
+    cleaned = ref.strip()
+    if not cleaned or "\\" in cleaned:
+        return None
+    for base in (root_dir, current_dir):
+        cand = (base / cleaned)
+        if cand.is_file():
+            return cand.resolve()
+        if not cand.suffix:
+            cand_tex = base / f"{cleaned}.tex"
+            if cand_tex.is_file():
+                return cand_tex.resolve()
+    return None
+
+
+def _rel_display(path: Path, base: Path) -> str:
+    try:
+        return path.resolve().relative_to(base.resolve()).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def expand_latex_inputs(
+    draft_path: Path,
+    *,
+    max_depth: int = 10,
+) -> tuple[str, list[Path]]:
+    """Expand non-commented LaTeX ``\\input`` and ``\\include`` directives recursively."""
+    if draft_path.suffix.lower() != ".tex":
+        return draft_path.read_text(encoding="utf-8", errors="replace"), []
+
+    root_file = draft_path.resolve()
+    root_dir = root_file.parent
+    included: list[Path] = []
+    seen_order: set[Path] = set()
+
+    def _expand(current_file: Path, ancestors: frozenset[Path], depth: int) -> str:
+        raw_text = current_file.read_text(encoding="utf-8", errors="replace")
+        out_lines: list[str] = []
+        for line in raw_text.splitlines():
+            code = _strip_latex_comment(line)
+            matches = list(_LATEX_INPUT_RE.finditer(code))
+            if not matches:
+                out_lines.append(line)
+                continue
+
+            line_out_parts: list[str] = []
+            cursor = 0
+            replaced_any = False
+            for m in matches:
+                ref = m.group(1).strip()
+                if "\\" in ref:
+                    continue
+                target = _resolve_latex_target(ref, root_dir, current_file.parent)
+                line_out_parts.append(line[cursor : m.start()])
+                cursor = m.end()
+                replaced_any = True
+
+                if target is None:
+                    line_out_parts.append(f"{m.group(0)} % [labloop: missing include {ref}]")
+                    continue
+                if target in ancestors or depth >= max_depth:
+                    line_out_parts.append(f"% [labloop: skipped cyclic/deep include {ref}]")
+                    continue
+
+                if target not in seen_order:
+                    seen_order.add(target)
+                    included.append(target)
+                rel = _rel_display(target, root_dir)
+                inner = _expand(target, ancestors | {target}, depth + 1)
+                line_out_parts.append(
+                    f"% >>> BEGIN INPUT: {rel}\n{inner}\n% <<< END INPUT: {rel}"
+                )
+
+            if not replaced_any:
+                out_lines.append(line)
+                continue
+            line_out_parts.append(line[cursor:])
+            out_lines.append("".join(line_out_parts))
+
+        return "\n".join(out_lines)
+
+    expanded = _expand(root_file, frozenset({root_file}), 0)
+    return expanded, included
+
+
+def _has_latex_inputs(tex_path: Path) -> bool:
+    try:
+        text = tex_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    for line in text.splitlines():
+        code = _strip_latex_comment(line)
+        for m in _LATEX_INPUT_RE.finditer(code):
+            if "\\" not in m.group(1):
+                return True
+    return False
+
+
+def _walk_depth_limited(root: Path, max_depth: int = 2) -> list[Path]:
+    found: list[Path] = []
+
+    def _visit(cur: Path, depth: int) -> None:
+        try:
+            entries = sorted(cur.iterdir())
+        except OSError:
+            return
+        for entry in entries:
+            if entry.is_dir():
+                if entry.name in _SKIP_DISCOVERY_DIRS:
+                    continue
+                if depth < max_depth:
+                    _visit(entry, depth + 1)
+            elif entry.is_file():
+                found.append(entry)
+
+    _visit(root, 0)
+    return found
+
+
+def discover_paper_artifacts(root: Path) -> dict[str, Any]:
+    """Auto-discover manuscript draft, claims file, and BibTeX files in a workspace."""
+    base = root.resolve()
+    draft_path: Path | None = None
+
+    # Priority 1-3: canonical single-entry locations
+    for candidate in (base / "paper" / "draft.md", base / "paper" / "main.tex", base / "main.tex"):
+        if candidate.is_file():
+            draft_path = candidate
+            break
+
+    all_files = _walk_depth_limited(base, max_depth=2)
+
+    # Priority 4: any .tex containing \documentclass within depth <= 2
+    if draft_path is None:
+        tex_candidates: list[tuple[int, int, str, Path]] = []
+        for f in all_files:
+            if f.suffix.lower() != ".tex":
+                continue
+            try:
+                content = f.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if not _LATEX_DOC_RE.search(content):
+                continue
+            rel = _rel_display(f, base)
+            parts = Path(rel).parts
+            in_preferred = 0 if (len(parts) == 1 or parts[0] == "paper") else 1
+            tex_candidates.append((in_preferred, len(parts), rel, f))
+        if tex_candidates:
+            tex_candidates.sort(key=lambda item: (item[0], item[1], item[2]))
+            draft_path = tex_candidates[0][3]
+
+    # Priority 5: markdown file under paper/ excluding bookkeeping files
+    if draft_path is None and (base / "paper").is_dir():
+        md_candidates = sorted(
+            f
+            for f in (base / "paper").iterdir()
+            if f.is_file()
+            and f.suffix.lower() == ".md"
+            and f.name.lower() not in _EXCLUDED_PAPER_MDS
+            and not f.name.lower().startswith("rebuttal")
+        )
+        if md_candidates:
+            draft_path = md_candidates[0]
+
+    paper_dir = draft_path.parent if draft_path is not None else (base / "paper")
+    claims_path: Path | None = None
+    if (paper_dir / "claims.md").is_file():
+        claims_path = paper_dir / "claims.md"
+    elif (base / "paper" / "claims.md").is_file():
+        claims_path = base / "paper" / "claims.md"
+
+    bib_set: set[str] = set()
+    for f in all_files:
+        if f.suffix.lower() == ".bib":
+            bib_set.add(_rel_display(f, base))
+    if paper_dir.is_dir():
+        for f in paper_dir.glob("*.bib"):
+            if f.is_file():
+                bib_set.add(_rel_display(f, base))
+
+    return {
+        "found": draft_path is not None,
+        "paper_dir": str(paper_dir) if draft_path is not None else None,
+        "draft_file": draft_path.name if draft_path is not None else None,
+        "claims_file": _rel_display(claims_path, base) if claims_path is not None else None,
+        "bib_files": sorted(bib_set),
+        "has_latex_inputs": (
+            _has_latex_inputs(draft_path)
+            if draft_path is not None and draft_path.suffix.lower() == ".tex"
+            else False
+        ),
+    }
 
 
 class PaperReviewItem(BaseModel):
@@ -155,7 +366,10 @@ def build_paper_review_packet(
     if not draft_path.exists():
         raise FileNotFoundError(f"Paper draft not found: {draft_path}")
 
-    draft_text = draft_path.read_text(encoding="utf-8", errors="replace")
+    draft_text, included_paths = expand_latex_inputs(draft_path)
+    includes_note = (
+        f"**Expanded LaTeX Includes:** {len(included_paths)} file(s)\n" if included_paths else ""
+    )
 
     claims_path = paper_dir / claims_file
     claims_text = (
@@ -193,6 +407,7 @@ def build_paper_review_packet(
         f"# Fresh-Context Independent Paper Review (Round {round_num})\n\n"
         f"**Reviewer Persona:** {reviewer.persona}\n"
         f"{venue_line}"
+        f"{includes_note}"
         "**Independence Notice:** You are evaluating this manuscript cold with zero prior "
         "review history. Do NOT assume prior weaknesses were fixed. Judge strictly from "
         "the primary artifacts below. Flag any overclaiming, missing ablations, weak "
@@ -314,10 +529,222 @@ def _run_paper_audits(
     if not draft_path.exists():
         violations.append(f"[{draft_file}] File not found: {draft_path}")
     else:
-        rep = audit_markdown_claims(paths, draft_path)
+        if draft_path.suffix.lower() == ".tex":
+            expanded_text, _ = expand_latex_inputs(draft_path)
+            rep = audit_text_claims(paths, expanded_text, str(draft_path))
+        else:
+            rep = audit_markdown_claims(paths, draft_path)
         if not rep.passed:
             violations.extend(f"[{draft_file}] {v}" for v in rep.violations)
     return len(violations) == 0, violations
+
+
+def resolve_paper_target(
+    root: Path,
+    paper_dir: Path | None = None,
+    draft_file: str | None = None,
+) -> tuple[Path, str]:
+    """Resolve effective ``(paper_dir, draft_file)`` using discovery when omitted."""
+    base = root.resolve()
+    if paper_dir is not None and draft_file is not None:
+        pdir = paper_dir if paper_dir.is_absolute() else (base / paper_dir)
+        return pdir.resolve(), draft_file
+
+    if paper_dir is None and draft_file is None:
+        default_draft = base / "paper" / "draft.md"
+        if default_draft.is_file():
+            return (base / "paper").resolve(), "draft.md"
+        disc = discover_paper_artifacts(base)
+        if disc["found"] and disc["paper_dir"] and disc["draft_file"]:
+            return Path(disc["paper_dir"]).resolve(), str(disc["draft_file"])
+        return (base / "paper").resolve(), "draft.md"
+
+    if paper_dir is not None:
+        pdir = paper_dir if paper_dir.is_absolute() else (base / paper_dir)
+        disc = discover_paper_artifacts(pdir)
+        if disc["found"] and disc["draft_file"]:
+            return Path(disc["paper_dir"]).resolve(), str(disc["draft_file"])
+        return pdir.resolve(), "draft.md"
+
+    # draft_file provided without paper_dir
+    cand = Path(draft_file)
+    if cand.is_absolute():
+        return cand.parent.resolve(), cand.name
+    if (base / cand).is_file():
+        resolved = (base / cand).resolve()
+        return resolved.parent, resolved.name
+    return (base / "paper").resolve(), draft_file
+
+
+def _cx_verify_script_path() -> Path:
+    return (
+        Path(__file__).resolve().parents[2]
+        / "skills"
+        / "citation-and-claim-audit"
+        / "scripts"
+        / "cx_verify.py"
+    )
+
+
+def run_paper_audit_and_bib(
+    paths: WorkspacePaths,
+    *,
+    paper_dir: Path | None = None,
+    draft_file: str | None = None,
+    claims_file: str = "claims.md",
+    verify_bib: bool = False,
+) -> dict[str, Any]:
+    """Run deterministic claim audit (expanding LaTeX inputs) and optional BibTeX check."""
+    pdir, dfile = resolve_paper_target(paths.root, paper_dir=paper_dir, draft_file=draft_file)
+    audit_ok, violations = _run_paper_audits(paths, pdir, dfile, claims_file)
+    disc = discover_paper_artifacts(paths.root)
+    bib_files: list[str] = list(disc.get("bib_files", []))
+
+    bib_results: list[dict[str, Any]] = []
+    if verify_bib and bib_files:
+        script = _cx_verify_script_path()
+        if not script.is_file():
+            bib_results.append(
+                {"bib": None, "ok": False, "error": f"cx_verify.py not found at {script}"}
+            )
+        else:
+            for rel_bib in bib_files:
+                bib_path = paths.root / rel_bib
+                try:
+                    proc = subprocess.run(
+                        [sys.executable, str(script), str(bib_path)],
+                        cwd=str(paths.root),
+                        capture_output=True,
+                        text=True,
+                        timeout=120,
+                    )
+                    bib_results.append(
+                        {
+                            "bib": rel_bib,
+                            "ok": proc.returncode == 0,
+                            "exit_code": proc.returncode,
+                            "stdout": proc.stdout.strip(),
+                            "stderr": proc.stderr.strip(),
+                        }
+                    )
+                except subprocess.TimeoutExpired:
+                    bib_results.append(
+                        {
+                            "bib": rel_bib,
+                            "ok": False,
+                            "exit_code": -1,
+                            "stdout": "",
+                            "stderr": "cx_verify.py timed out after 120s",
+                        }
+                    )
+
+    return {
+        "audit_passed": audit_ok,
+        "audit_violations": violations,
+        "paper_dir": str(pdir),
+        "draft_file": dfile,
+        "claims_file": claims_file,
+        "bib_files": bib_files,
+        "bib_verification": bib_results,
+    }
+
+
+def run_automated_paper_loop(
+    paths: WorkspacePaths,
+    *,
+    writer: str,
+    paper_dir: Path | None = None,
+    draft_file: str | None = None,
+    claims_file: str = "claims.md",
+    venue: str = "",
+    personas: list[str] | None = None,
+    max_rounds: int | None = None,
+    target_score: float | None = None,
+    writer_command: str | None = None,
+) -> dict[str, Any]:
+    """Run bounded review -> headless writer revision -> re-audit rounds automatically."""
+    from labloop.session import run_fresh_agent_prompt
+
+    config = load_config(paths)
+    pdir, dfile = resolve_paper_target(paths.root, paper_dir=paper_dir, draft_file=draft_file)
+    eff_max = max_rounds if max_rounds is not None else config.reviewer.paper_max_rounds
+    eff_target = target_score if target_score is not None else config.reviewer.paper_target_score
+
+    rounds: list[dict[str, Any]] = []
+    revisions: list[dict[str, Any]] = []
+    final_decision: PaperRoundDecision = "AWAITING_REVIEWS"
+    final_mean_score: float | None = None
+    log_path = str(pdir / "PAPER_IMPROVEMENT_LOG.md")
+
+    start_round = _detect_next_round(paths)
+    for offset in range(eff_max):
+        rnum = start_round + offset
+        summary = run_paper_review_round(
+            paths,
+            paper_dir=pdir,
+            draft_file=dfile,
+            claims_file=claims_file,
+            round_num=rnum,
+            max_rounds=start_round + eff_max - 1,
+            target_score=eff_target,
+            venue=venue,
+            personas=personas,
+        )
+        rounds.append(summary.model_dump(mode="json"))
+        final_decision = summary.decision
+        final_mean_score = summary.mean_score
+        log_path = summary.log_path or log_path
+
+        if summary.decision != "CONTINUE_REVISE":
+            break
+
+        weak_lines: list[str] = []
+        edit_lines: list[str] = []
+        for rev in summary.reviews:
+            weak_lines.extend(f"- [{rev.reviewer_id}] {w}" for w in rev.weaknesses[:5])
+            edit_lines.extend(f"- [{rev.reviewer_id}] {e}" for e in rev.required_edits[:5])
+
+        draft_target = pdir / dfile
+        rev_task = (
+            f"Revise the manuscript at `{draft_target}` (and any source `\\input` files it "
+            f"references) to address Round {rnum} reviewer feedback recorded in "
+            f"`{log_path}`.\n\n"
+            f"Target venue: {venue or 'general ML/CV/Robotics venue'}.\n"
+            "Rules:\n"
+            "- Never fabricate numbers or alter verified experimental metrics.\n"
+            "- Preserve all `[H###/run_id] key=value` citations so `labloop audit` stays green.\n"
+            "- Do NOT copy or mention prior-round scores in the manuscript.\n\n"
+            "Top Weaknesses:\n"
+            + ("\n".join(weak_lines) if weak_lines else "- See improvement log.")
+            + "\n\nRequired Edits:\n"
+            + ("\n".join(edit_lines) if edit_lines else "- See improvement log.")
+        )
+        rev_result = run_fresh_agent_prompt(
+            paths.root,
+            task=rev_task,
+            agent=writer,
+            skill="paper-writing",
+            bias_guard=False,
+            custom_command=writer_command,
+        )
+        revisions.append(
+            {
+                "round_num": rnum,
+                "writer": rev_result["agent"],
+                "exit_code": rev_result["exit_code"],
+                "packet_path": rev_result["packet_path"],
+            }
+        )
+        if rev_result["exit_code"] != 0:
+            break
+
+    return {
+        "rounds": rounds,
+        "revisions": revisions,
+        "final_decision": final_decision,
+        "final_mean_score": final_mean_score,
+        "log_path": log_path,
+    }
 
 
 def _compute_decision(

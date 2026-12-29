@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -15,20 +16,535 @@ from labloop.models import (
     DomainType,
     FailureCategory,
     NextActionResult,
+    PaperReviewerEntry,
+    ReviewerConfig,
+    utc_now,
 )
 from labloop.runners.base import JobState, list_job_records
 from labloop.sentinel.ros2_safety import is_hardware_command
 from labloop.state import (
     WorkspacePaths,
+    atomic_write_text,
+    init_workspace,
     load_config,
     load_idea_pool,
     load_ledger,
     load_lessons,
     load_problem_state,
     load_tree,
+    save_config,
     total_gpu_hours_used,
 )
 from labloop.tree import best_verified_node
+
+CLI_BINARY_MAP: dict[str, str] = {
+    "codex": "codex",
+    "claude": "claude",
+    "antigravity": "agy",
+}
+
+REVIEWER_COMMAND_TEMPLATES: dict[str, str] = {
+    "codex": 'codex exec - < "{prompt_file}"',
+    "claude": 'claude -p "$(cat \'{prompt_file}\')"',
+    "antigravity": 'agy -p "$(cat \'{prompt_file}\')"',
+}
+
+_AGENT_ALIASES: dict[str, str] = {
+    "codex": "codex",
+    "codex-cli": "codex",
+    "claude": "claude",
+    "claude-code": "claude",
+    "antigravity": "antigravity",
+    "agy": "antigravity",
+}
+
+
+def normalize_agent_name(name: str) -> str:
+    norm = name.strip().lower()
+    if norm not in _AGENT_ALIASES:
+        raise ValueError(
+            f"Unknown agent '{name}'. Valid agents: codex, claude, antigravity (or agy)."
+        )
+    return _AGENT_ALIASES[norm]
+
+
+def detect_available_agents(*, probe: bool = False) -> dict[str, dict[str, Any]]:
+    """Detect installed agent CLIs on PATH (optionally probing ``--version``)."""
+    results: dict[str, dict[str, Any]] = {}
+    for agent, binary in CLI_BINARY_MAP.items():
+        path = shutil.which(binary)
+        entry: dict[str, Any] = {
+            "binary": binary,
+            "path": path,
+            "available": path is not None,
+            "version": None,
+            "probe_ok": None,
+        }
+        if probe and path is not None:
+            try:
+                proc = subprocess.run(
+                    [binary, "--version"],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                entry["probe_ok"] = proc.returncode == 0
+                out = (proc.stdout or proc.stderr).strip().splitlines()
+                entry["version"] = out[0][:120] if out else None
+            except Exception as exc:
+                entry["probe_ok"] = False
+                entry["version"] = str(exc)[:120]
+        results[agent] = entry
+    return results
+
+
+def choose_default_writer(
+    available_agents: list[str],
+    preferred: str | None = None,
+) -> str:
+    if preferred and preferred.strip().lower() != "auto":
+        return normalize_agent_name(preferred)
+    for candidate in ("codex", "claude", "antigravity"):
+        if candidate in available_agents:
+            return candidate
+    return "codex"
+
+
+def build_cross_model_reviewer_config(
+    writer: str,
+    available_agents: list[str],
+    *,
+    paper_max_rounds: int = 2,
+    paper_target_score: float = 7.5,
+) -> ReviewerConfig:
+    """Build a ReviewerConfig pairing independent reviewer CLIs against the writer."""
+    norm_writer = normalize_agent_name(writer)
+    norm_avail = [normalize_agent_name(a) for a in available_agents if a.strip()]
+    peers = [a for a in ("claude", "antigravity", "codex") if a in norm_avail and a != norm_writer]
+
+    if len(peers) >= 2:
+        p0, p1 = peers[0], peers[1]
+        return ReviewerConfig(
+            mode="cli",
+            command=REVIEWER_COMMAND_TEMPLATES[p0],
+            paper_max_rounds=paper_max_rounds,
+            paper_target_score=paper_target_score,
+            paper_reviewers=[
+                PaperReviewerEntry(
+                    name="methodology-critic",
+                    persona=(
+                        "skeptical senior ML reviewer focusing on baselines, ablations, "
+                        "experimental rigor, and missing comparisons"
+                    ),
+                    mode="cli",
+                    command=REVIEWER_COMMAND_TEMPLATES[p0],
+                ),
+                PaperReviewerEntry(
+                    name="clarity-editor",
+                    persona=(
+                        "senior area chair focusing on narrative flow, motivation, "
+                        "notation consistency, and conciseness"
+                    ),
+                    mode="cli",
+                    command=REVIEWER_COMMAND_TEMPLATES[p1],
+                ),
+                PaperReviewerEntry(
+                    name="claims-auditor",
+                    persona=(
+                        "adversarial scope and evidence auditor checking overclaims, "
+                        "limitations, and table-to-text consistency"
+                    ),
+                    mode="cli",
+                    command=REVIEWER_COMMAND_TEMPLATES[p0],
+                ),
+            ],
+        )
+
+    if len(peers) == 1:
+        p0 = peers[0]
+        return ReviewerConfig(
+            mode="cli",
+            command=REVIEWER_COMMAND_TEMPLATES[p0],
+            paper_max_rounds=paper_max_rounds,
+            paper_target_score=paper_target_score,
+            paper_reviewers=[
+                PaperReviewerEntry(
+                    name="methodology-critic",
+                    persona=(
+                        "skeptical senior ML reviewer focusing on baselines, ablations, "
+                        "and statistical rigor"
+                    ),
+                    mode="cli",
+                    command=REVIEWER_COMMAND_TEMPLATES[p0],
+                ),
+                PaperReviewerEntry(
+                    name="clarity-editor",
+                    persona=(
+                        "senior area chair focusing on narrative flow, structure, "
+                        "and conciseness"
+                    ),
+                    mode="cli",
+                    command=REVIEWER_COMMAND_TEMPLATES[p0],
+                ),
+            ],
+        )
+
+    if norm_writer in norm_avail:
+        return ReviewerConfig(
+            mode="cli",
+            command=REVIEWER_COMMAND_TEMPLATES[norm_writer],
+            paper_max_rounds=paper_max_rounds,
+            paper_target_score=paper_target_score,
+            paper_reviewers=[
+                PaperReviewerEntry(
+                    name="methodology-critic",
+                    persona=(
+                        "skeptical senior ML reviewer focusing on baselines, ablations, "
+                        "and statistical rigor"
+                    ),
+                    mode="cli",
+                    command=REVIEWER_COMMAND_TEMPLATES[norm_writer],
+                ),
+                PaperReviewerEntry(
+                    name="clarity-editor",
+                    persona=(
+                        "senior area chair focusing on narrative flow, structure, "
+                        "and conciseness"
+                    ),
+                    mode="cli",
+                    command=REVIEWER_COMMAND_TEMPLATES[norm_writer],
+                ),
+            ],
+        )
+
+    return ReviewerConfig(
+        mode="packet",
+        paper_max_rounds=paper_max_rounds,
+        paper_target_score=paper_target_score,
+    )
+
+
+def build_interactive_launch_argv(
+    target: str,
+    initial_prompt: str | None = None,
+) -> list[str]:
+    """Return argv to start an interactive agent session pre-seeded with a prompt."""
+    norm = normalize_agent_name(target)
+    binary = CLI_BINARY_MAP[norm]
+    if not initial_prompt or not initial_prompt.strip():
+        return [binary]
+    if norm == "antigravity":
+        return [binary, "-i", initial_prompt]
+    return [binary, initial_prompt]
+
+
+def _load_skill_text(root: Path, skill_name: str) -> str | None:
+    slug = skill_name.strip()
+    if not slug:
+        return None
+    repo_skills = Path(__file__).resolve().parents[2] / "skills"
+    candidates = [
+        root / ".agents" / "skills" / slug / "SKILL.md",
+        root / ".claude" / "skills" / slug / "SKILL.md",
+        repo_skills / slug / "SKILL.md",
+    ]
+    for cand in candidates:
+        if cand.is_file():
+            return cand.read_text(encoding="utf-8", errors="replace")
+    return None
+
+
+def _is_bias_guarded_path(root: Path, rel_or_abs: str) -> bool:
+    p = Path(rel_or_abs)
+    if p.name.lower() == "paper_improvement_log.md":
+        return True
+    resolved = p.resolve() if p.is_absolute() else (root.resolve() / p).resolve()
+    parts = [part.lower() for part in resolved.parts]
+    for idx in range(len(parts) - 1):
+        if parts[idx] == ".labloop" and parts[idx + 1] == "reviews":
+            return True
+    return False
+
+
+def run_fresh_agent_prompt(
+    root: Path,
+    *,
+    task: str,
+    agent: str = "auto",
+    exclude_agent: str | None = None,
+    skill: str | None = None,
+    files: list[str] | None = None,
+    bias_guard: bool = True,
+    timeout_sec: int = 300,
+    custom_command: str | None = None,
+    available_agents: list[str] | None = None,
+) -> dict[str, Any]:
+    """Run a fresh zero-history headless agent invocation (used by MCP & paper loop)."""
+    from labloop.paper_review import expand_latex_inputs
+
+    ws_root = root.resolve()
+    paths = WorkspacePaths(ws_root)
+
+    if bias_guard and files:
+        for fref in files:
+            if _is_bias_guarded_path(ws_root, fref):
+                raise ValueError(
+                    f"REVIEWER_BIAS_GUARD blocked passing '{fref}' to a fresh-context agent."
+                )
+
+    if available_agents is not None:
+        avail = [normalize_agent_name(a) for a in available_agents if a.strip()]
+    else:
+        detected = detect_available_agents(probe=False)
+        avail = [name for name, info in detected.items() if info["available"]]
+
+    norm_exclude = (
+        normalize_agent_name(exclude_agent)
+        if exclude_agent and exclude_agent.strip()
+        else None
+    )
+
+    if agent.strip().lower() == "auto":
+        peers = [a for a in ("claude", "antigravity", "codex") if a in avail and a != norm_exclude]
+        if peers:
+            chosen = peers[0]
+        elif norm_exclude and norm_exclude in avail:
+            chosen = norm_exclude
+        elif avail:
+            chosen = avail[0]
+        else:
+            chosen = "codex"
+    else:
+        chosen = normalize_agent_name(agent)
+
+    sections: list[str] = [
+        "# Fresh-Context Agent Task",
+        "",
+        f"**Selected Agent:** `{chosen}`",
+        "**Independence Notice:** You have zero prior conversation history. Work strictly from "
+        "the instructions and files below.",
+        "",
+    ]
+    if skill:
+        skill_text = _load_skill_text(ws_root, skill)
+        if skill_text:
+            sections.extend([f"## Activated Skill (`{skill}`)", "", skill_text, ""])
+
+    if files:
+        sections.extend(["## Referenced Files", ""])
+        for fref in files:
+            fpath = Path(fref) if Path(fref).is_absolute() else (ws_root / fref)
+            if not fpath.is_file():
+                sections.append(f"### `{fref}` (missing)\n")
+                continue
+            content, _ = expand_latex_inputs(fpath)
+            sections.extend([f"### `{fref}`", "", content, ""])
+
+    sections.extend(["## Task", "", task.strip(), ""])
+    prompt_text = "\n".join(sections)
+
+    ts = utc_now().strftime("%Y%m%dT%H%M%SZ%f")
+    packet_path = paths.reviews_dir / f"fresh_{ts}_{chosen}.md"
+    atomic_write_text(packet_path, prompt_text)
+
+    if custom_command:
+        cmd_str = custom_command.format(prompt_file=str(packet_path))
+        proc = subprocess.run(
+            cmd_str,
+            shell=True,
+            cwd=str(ws_root),
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+    elif chosen == "codex":
+        proc = subprocess.run(
+            ["codex", "exec", "-"],
+            input=prompt_text,
+            cwd=str(ws_root),
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+    elif chosen == "claude":
+        proc = subprocess.run(
+            ["claude", "-p"],
+            input=prompt_text,
+            cwd=str(ws_root),
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+    else:
+        arg_prompt = (
+            prompt_text
+            if len(prompt_text) <= 48000
+            else f"Read and execute all instructions in {packet_path}."
+        )
+        proc = subprocess.run(
+            ["agy", "-p", arg_prompt],
+            cwd=str(ws_root),
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+        )
+
+    return {
+        "agent": chosen,
+        "exit_code": proc.returncode,
+        "stdout": proc.stdout,
+        "stderr": proc.stderr,
+        "packet_path": str(packet_path),
+    }
+
+
+def _build_bootstrap_prompt(
+    *,
+    mode: str,
+    paper_artifacts: dict[str, Any],
+    venue: str = "",
+    flush: bool = False,
+    custom_prompt: str | None = None,
+) -> str:
+    if custom_prompt and custom_prompt.strip():
+        return custom_prompt.strip()
+    if flush:
+        return (
+            "Run `labloop session context --flush` and execute a fresh Fork-and-Flush cycle "
+            "starting from the files only (50% random + 50% guided)."
+        )
+    if mode == "paper" or (mode == "auto" and paper_artifacts.get("found")):
+        venue_clause = f" targeting {venue}" if venue.strip() else ""
+        if paper_artifacts.get("found") and paper_artifacts.get("draft_file"):
+            pdir = paper_artifacts.get("paper_dir") or "paper"
+            dfile = paper_artifacts["draft_file"]
+            bibs = ", ".join(paper_artifacts.get("bib_files", [])) or "none detected"
+            return (
+                f"Use the LabLoop tools/skills to audit and polish my existing manuscript "
+                f"(`{pdir}/{dfile}`, bib files: {bibs}){venue_clause}. "
+                "Start by running `labloop_audit_paper` (or `labloop paper --action audit`), "
+                "delegate an independent fresh-context citation & claim audit via "
+                "`labloop_run_fresh_agent` if available, then run `labloop_paper_review` "
+                "(or `labloop paper-review`) and apply fixes cleanly."
+            )
+        return (
+            f"Use `paper-writing`, `paper-figures`, `citation-and-claim-audit`, and "
+            f"`paper-improvement-loop` to build `paper/claims.md`, draft `paper/draft.md`"
+            f"{venue_clause}, audit every number and citation, and run multi-round polish."
+        )
+    return (
+        "Run `labloop doctor` and `labloop next --json` (or use `labloop_status` / "
+        "`labloop_next` MCP tools), then execute the returned action using the matching "
+        "LabLoop skills."
+    )
+
+
+def bootstrap_workspace(
+    root: Path,
+    *,
+    writer: str = "auto",
+    mode: str = "auto",
+    venue: str = "",
+    prompt: str | None = None,
+    flush: bool = False,
+    targets: list[str] | None = None,
+    profile: str = "workspace",
+    install_mode: str = "copy",
+    with_mcp: bool = True,
+    with_hooks: bool = True,
+    with_commands: bool = True,
+    reconfigure: bool = False,
+    probe: bool = False,
+    labloop_cmd: str = "labloop",
+    detected_override: list[str] | None = None,
+    home_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Turnkey bootstrap: init workspace, auto-configure reviewers, skills, hooks & MCP."""
+    from labloop.installer import setup_agent_sessions
+    from labloop.paper_review import discover_paper_artifacts
+
+    ws_root = root.resolve()
+    paths = WorkspacePaths(ws_root)
+
+    if detected_override is not None:
+        avail = [normalize_agent_name(a) for a in detected_override if a.strip()]
+        detected: dict[str, dict[str, Any]] = {
+            a: {
+                "binary": CLI_BINARY_MAP[a],
+                "path": CLI_BINARY_MAP[a] if a in avail else None,
+                "available": a in avail,
+                "version": None,
+                "probe_ok": None,
+            }
+            for a in ("codex", "claude", "antigravity")
+        }
+    else:
+        detected = detect_available_agents(probe=probe)
+        avail = [name for name, info in detected.items() if info["available"]]
+
+    chosen_writer = choose_default_writer(avail, writer)
+    initialized_now = False
+    if not paths.config_file.exists():
+        init_workspace(ws_root)
+        initialized_now = True
+
+    cfg = load_config(paths)
+    reviewer_updated = False
+    if reconfigure or (cfg.reviewer.mode == "packet" and not cfg.reviewer.paper_reviewers):
+        cfg.reviewer = build_cross_model_reviewer_config(
+            chosen_writer,
+            avail,
+            paper_max_rounds=cfg.reviewer.paper_max_rounds,
+            paper_target_score=cfg.reviewer.paper_target_score,
+        )
+        save_config(paths, cfg)
+        reviewer_updated = True
+
+    selected_targets = (
+        [normalize_agent_name(t) for t in targets if t.strip()]
+        if targets
+        else ["antigravity", "claude", "codex"]
+    )
+    session_summary = setup_agent_sessions(
+        ws_root,
+        targets=selected_targets,
+        mode=install_mode,
+        scope="workspace",
+        profile=profile,
+        with_hooks=with_hooks,
+        with_commands=with_commands,
+        with_mcp=with_mcp,
+        labloop_cmd=labloop_cmd,
+        home_dir=home_dir,
+    )
+
+    paper_artifacts = discover_paper_artifacts(ws_root)
+    initial_prompt = _build_bootstrap_prompt(
+        mode=mode,
+        paper_artifacts=paper_artifacts,
+        venue=venue,
+        flush=flush,
+        custom_prompt=prompt,
+    )
+    launch_argv = build_interactive_launch_argv(chosen_writer, initial_prompt)
+
+    return {
+        "workspace_root": str(ws_root),
+        "initialized": initialized_now,
+        "detected_agents": detected,
+        "available_agents": avail,
+        "writer": chosen_writer,
+        "reviewer_updated": reviewer_updated,
+        "reviewer_mode": cfg.reviewer.mode,
+        "paper_reviewers": [
+            {"name": r.name, "mode": r.mode, "command": r.command}
+            for r in cfg.reviewer.paper_reviewers
+        ],
+        "session_summary": session_summary,
+        "paper_artifacts": paper_artifacts,
+        "initial_prompt": initial_prompt,
+        "launch_argv": launch_argv,
+    }
 
 CORE_RESEARCH_SKILLS: tuple[str, ...] = (
     "research-pipeline",
@@ -569,14 +1085,30 @@ def handle_hook_event(event: str, payload: dict[str, Any]) -> dict[str, Any]:
 def inspect_session_readiness(root: Path) -> dict[str, Any]:
     dest = root.resolve()
     clis = {name: shutil.which(name) for name in ("claude", "codex", "agy")}
+    codex_toml = dest / ".codex" / "config.toml"
+    codex_mcp_ok = False
+    if codex_toml.is_file():
+        try:
+            codex_mcp_ok = "mcp_servers.labloop" in codex_toml.read_text(encoding="utf-8")
+        except OSError:
+            codex_mcp_ok = False
     artifacts = {
         "agents_skills": (dest / ".agents" / "skills").is_dir(),
         "agents_hooks": (dest / ".agents" / "hooks.json").exists(),
         "antigravity_plugin": (dest / ".agents" / "plugins" / "labloop" / "plugin.json").exists(),
+        "antigravity_mcp": (
+            (dest / ".agents" / "mcp_config.json").exists()
+            or (dest / ".agents" / "plugins" / "labloop" / "mcp_config.json").exists()
+        ),
         "claude_skills": (dest / ".claude" / "skills").is_dir(),
         "claude_commands": (dest / ".claude" / "commands").is_dir(),
         "claude_settings": (dest / ".claude" / "settings.json").exists(),
+        "claude_mcp": (
+            (dest / ".mcp.json").exists()
+            or (dest / ".claude" / "plugins" / "labloop" / ".mcp.json").exists()
+        ),
         "codex_prompts": (dest / ".codex" / "prompts").is_dir(),
+        "codex_mcp": codex_mcp_ok,
         "agents_md": (dest / "AGENTS.md").exists(),
         "claude_md": (dest / "CLAUDE.md").exists(),
     }

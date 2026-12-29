@@ -6,6 +6,7 @@ import json
 import os
 import shlex
 import shutil
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -29,8 +30,8 @@ This workspace uses `labloop` for idea-in-the-loop ML, Computer Vision, and Robo
   **`paper-writing`**, **`paper-figures`**, **`citation-and-claim-audit`**,
   **`paper-improvement-loop`**, and **`rebuttal-and-revision`** once `SYNTHESIZE_REPORT` is
   reached with verified metrics.
-- Reusable session prompts/commands: `/labloop-tick`, `/labloop-status`, `/labloop-drop`,
-  `/labloop-review`, `/labloop-pivot`, `/labloop-paper`, `/labloop-polish`.
+- Reusable session prompts/commands: `/labloop`, `/labloop-tick`, `/labloop-status`,
+  `/labloop-drop`, `/labloop-review`, `/labloop-pivot`, `/labloop-paper`, `/labloop-polish`.
 - Always anchor baseline `H000` before ideation, commit before verify on `labloop/hyp-<id>`,
   separate `INVALID_HARNESS`/`INFRA_ERROR` from scientific falsification, run fresh-context
   Fork-and-Flush on `PIVOT`, and never bypass `labloop safety-approve` for real-robot/ROS 2 runs.
@@ -38,6 +39,21 @@ This workspace uses `labloop` for idea-in-the-loop ML, Computer Vision, and Robo
 """
 
 SESSION_COMMANDS: dict[str, str] = {
+    "labloop": (
+        "---\n"
+        "description: Smart LabLoop router for research loops, paper audits, and polish\n"
+        "---\n\n"
+        "Inspect this workspace using `labloop_status` (MCP) or `labloop status` / "
+        "`labloop next --json` (CLI), then auto-route:\n"
+        "- If an existing manuscript is present (`main.tex`, `paper/main.tex`, or "
+        "`paper/draft.md`): run `labloop_audit_paper` (with `verify_bib=true` when `.bib` files "
+        "exist), delegate an independent fresh-context citation & claim check via "
+        "`labloop_run_fresh_agent`, then run `labloop_paper_review` (or `labloop paper-review`) "
+        "and iterate until `STOP_READY` or `STOP_MAX_ROUNDS`.\n"
+        "- If external peer reviews are present: activate **`rebuttal-and-revision`**.\n"
+        "- Otherwise: activate **`research-pipeline`** + matching domain mixins and execute the "
+        "returned `labloop next --json` action.\n"
+    ),
     "labloop-tick": (
         "---\ndescription: Run one deterministic LabLoop tick (doctor + next --json)\n---\n\n"
         "Run `labloop doctor` and `labloop next --json` in this workspace.\n"
@@ -301,6 +317,114 @@ def _write_command_templates(out_dir: Path) -> list[str]:
     return written
 
 
+_TOML_MCP_START = "# >>> LABLOOP MCP START"
+_TOML_MCP_END = "# <<< LABLOOP MCP END"
+
+
+def _parse_labloop_mcp_spec(labloop_cmd: str) -> tuple[str, list[str]]:
+    tokens = shlex.split(labloop_cmd.strip() or "labloop")
+    if not tokens:
+        tokens = ["labloop"]
+    return tokens[0], [*tokens[1:], "mcp"]
+
+
+def _upsert_json_mcp_server(path: Path, command: str, args: list[str]) -> Path:
+    data: dict[str, Any] = {}
+    if path.exists():
+        try:
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                data = raw
+        except json.JSONDecodeError:
+            data = {}
+    servers = data.get("mcpServers")
+    if not isinstance(servers, dict):
+        servers = {}
+    servers["labloop"] = {"command": command, "args": args}
+    data["mcpServers"] = servers
+    atomic_write_json(path, data)
+    return path
+
+
+def _upsert_codex_toml_mcp(path: Path, command: str, args: list[str]) -> Path:
+    existing = path.read_text(encoding="utf-8") if path.exists() else ""
+    block = (
+        f"{_TOML_MCP_START}\n"
+        "[mcp_servers.labloop]\n"
+        f"command = {json.dumps(command)}\n"
+        f"args = {json.dumps(args)}\n"
+        f"{_TOML_MCP_END}\n"
+    )
+
+    if _TOML_MCP_START in existing and _TOML_MCP_END in existing:
+        pre = existing.split(_TOML_MCP_START, 1)[0]
+        post = existing.split(_TOML_MCP_END, 1)[1].lstrip("\n")
+        sep = "" if (not pre or pre.endswith("\n")) else "\n"
+        tail = f"\n{post}" if post else ""
+        atomic_write_text(path, f"{pre}{sep}{block}{tail}")
+        return path
+
+    # Respect manually configured [mcp_servers.labloop] without markers
+    if existing.strip():
+        try:
+            parsed = tomllib.loads(existing)
+            mcp_tbl = parsed.get("mcp_servers")
+            if isinstance(mcp_tbl, dict) and "labloop" in mcp_tbl:
+                return path
+        except Exception:
+            pass
+
+    sep = "" if (not existing or existing.endswith("\n")) else "\n"
+    gap = "\n" if existing.strip() else ""
+    atomic_write_text(path, f"{existing}{sep}{gap}{block}")
+    return path
+
+
+def register_mcp_configs(
+    dest_root: Path,
+    *,
+    targets: list[str],
+    scope: str = "workspace",
+    as_plugin: bool = False,
+    labloop_cmd: str = "labloop",
+    home_dir: Path | None = None,
+) -> list[str]:
+    """Idempotently register the local ``labloop mcp`` stdio server for selected CLIs."""
+    dest = dest_root.resolve()
+    home = (home_dir or Path.home()).resolve()
+    norm_scope = scope.strip().lower()
+    command, args = _parse_labloop_mcp_spec(labloop_cmd)
+    written: list[str] = []
+
+    for raw_t in targets:
+        t = raw_t.strip().lower()
+        if t == "claude":
+            if norm_scope == "global":
+                mcp_path = home / ".claude.json"
+            elif as_plugin:
+                mcp_path = dest / ".claude" / "plugins" / "labloop" / ".mcp.json"
+            else:
+                mcp_path = dest / ".mcp.json"
+            written.append(str(_upsert_json_mcp_server(mcp_path, command, args)))
+        elif t == "antigravity":
+            if norm_scope == "global":
+                mcp_path = home / ".gemini" / "config" / "mcp_config.json"
+            elif as_plugin:
+                mcp_path = dest / ".agents" / "plugins" / "labloop" / "mcp_config.json"
+            else:
+                mcp_path = dest / ".agents" / "mcp_config.json"
+            written.append(str(_upsert_json_mcp_server(mcp_path, command, args)))
+        elif t == "codex":
+            toml_path = (
+                (home / ".codex" / "config.toml")
+                if norm_scope == "global"
+                else (dest / ".codex" / "config.toml")
+            )
+            written.append(str(_upsert_codex_toml_mcp(toml_path, command, args)))
+
+    return written
+
+
 def build_plugin_bundle(
     dest_root: Path,
     *,
@@ -312,6 +436,7 @@ def build_plugin_bundle(
     skills_dir: Path | None = None,
     scope: str = "workspace",
     home_dir: Path | None = None,
+    with_mcp: bool = False,
 ) -> dict[str, Any]:
     src_root = (skills_dir or default_skills_source()).resolve()
     resolved_domains = _resolve_workspace_domains(dest_root.resolve(), domains)
@@ -355,6 +480,11 @@ def build_plugin_bundle(
         for sd in skill_dirs:
             _install_skill_dir(sd, plugin_dir / "skills" / sd.name, mode)
             names.append(sd.name)
+        if with_mcp:
+            cmd, args = _parse_labloop_mcp_spec(labloop_cmd)
+            files_written.append(
+                str(_upsert_json_mcp_server(plugin_dir / "mcp_config.json", cmd, args))
+            )
         return {
             "target": "antigravity",
             "plugin_dir": str(plugin_dir),
@@ -391,6 +521,9 @@ def build_plugin_bundle(
         for sd in skill_dirs:
             _install_skill_dir(sd, plugin_dir / "skills" / sd.name, mode)
             names.append(sd.name)
+        if with_mcp:
+            cmd, args = _parse_labloop_mcp_spec(labloop_cmd)
+            files_written.append(str(_upsert_json_mcp_server(plugin_dir / ".mcp.json", cmd, args)))
         return {
             "target": "claude",
             "plugin_dir": str(plugin_dir),
@@ -503,6 +636,7 @@ def setup_agent_sessions(
     domains: list[DomainType] | None = None,
     with_hooks: bool = True,
     with_commands: bool = True,
+    with_mcp: bool = False,
     as_plugin: bool = False,
     labloop_cmd: str = "labloop",
     skills_dir: Path | None = None,
@@ -530,6 +664,7 @@ def setup_agent_sessions(
                 skills_dir=skills_dir,
                 scope=norm_scope,
                 home_dir=home,
+                with_mcp=with_mcp,
             )
             plugin_bundles[t] = bundle
             installed_skills[t] = bundle["skills"]
@@ -581,11 +716,27 @@ def setup_agent_sessions(
             )
             files_written.extend(_write_command_templates(prompt_dir))
 
+    mcp_configs: list[str] = []
+    if with_mcp:
+        mcp_targets = [
+            t for t in selected if not (as_plugin and t in {"antigravity", "claude"})
+        ]
+        mcp_configs = register_mcp_configs(
+            dest,
+            targets=mcp_targets,
+            scope=norm_scope,
+            as_plugin=as_plugin,
+            labloop_cmd=labloop_cmd,
+            home_dir=home,
+        )
+        files_written.extend(mcp_configs)
+
     return {
         "scope": norm_scope,
         "profile": profile,
         "as_plugin": as_plugin,
         "installed_skills": installed_skills,
         "plugins": plugin_bundles,
+        "mcp_configs": mcp_configs,
         "files_written": files_written,
     }

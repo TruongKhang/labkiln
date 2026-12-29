@@ -33,22 +33,16 @@ def _lookup_metric(
     return None
 
 
-def audit_markdown_claims(
+def audit_text_claims(
     paths: WorkspacePaths,
-    markdown_path: Path,
+    text: str,
+    report_path: str,
     *,
     tolerance: float = 1e-3,
 ) -> AuditReport:
-    if not markdown_path.exists():
-        return AuditReport(
-            report_path=str(markdown_path),
-            passed=False,
-            violations=[f"Report file not found: {markdown_path}"],
-        )
-
     violations: list[str] = []
     checked = 0
-    lines = markdown_path.read_text(encoding="utf-8").splitlines()
+    lines = text.splitlines()
 
     for line_no, line in enumerate(lines, start=1):
         citations = CITATION_RE.findall(line)
@@ -110,8 +104,29 @@ def audit_markdown_claims(
                     )
 
     return AuditReport(
-        report_path=str(markdown_path),
+        report_path=report_path,
         passed=len(violations) == 0,
         checked_claims=checked,
         violations=violations,
+    )
+
+
+def audit_markdown_claims(
+    paths: WorkspacePaths,
+    markdown_path: Path,
+    *,
+    tolerance: float = 1e-3,
+) -> AuditReport:
+    if not markdown_path.exists():
+        return AuditReport(
+            report_path=str(markdown_path),
+            passed=False,
+            violations=[f"Report file not found: {markdown_path}"],
+        )
+
+    return audit_text_claims(
+        paths,
+        markdown_path.read_text(encoding="utf-8"),
+        str(markdown_path),
+        tolerance=tolerance,
     )

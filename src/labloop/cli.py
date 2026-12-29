@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 import sys
 import time
 from datetime import UTC, datetime
@@ -28,6 +29,7 @@ from labloop.ideas import (
     score_idea,
 )
 from labloop.installer import install_skills, setup_agent_sessions
+from labloop.mcp_server import serve_mcp_stdio
 from labloop.models import (
     AutonomyMode,
     BeliefUpdate,
@@ -41,6 +43,9 @@ from labloop.models import (
 from labloop.paper_review import (
     check_git_diff_against_whitelist,
     record_paper_review_json,
+    resolve_paper_target,
+    run_automated_paper_loop,
+    run_paper_audit_and_bib,
     run_paper_review_round,
 )
 from labloop.review import _extract_json_object, run_review
@@ -57,6 +62,7 @@ from labloop.runners.ssh import (
 from labloop.sentinel.ros2_safety import issue_safety_token, verify_hardware_safety
 from labloop.sentinel.runner import run_sentinel
 from labloop.session import (
+    bootstrap_workspace,
     build_launch_spec,
     build_session_context,
     handle_hook_event,
@@ -238,7 +244,15 @@ def doctor(
         "[green]OK[/green]" if present_arts else "[yellow]NONE[/yellow]",
         ", ".join(present_arts)
         if present_arts
-        else "Run `labloop session setup --targets antigravity,claude,codex`",
+        else "Run `labloop setup` or `labloop session setup --targets antigravity,claude,codex`",
+    )
+    mcp_arts = [
+        k for k in ("antigravity_mcp", "claude_mcp", "codex_mcp") if readiness["artifacts"].get(k)
+    ]
+    table.add_row(
+        "MCP Servers",
+        "[green]OK[/green]" if mcp_arts else "[yellow]NONE[/yellow]",
+        ", ".join(mcp_arts) if mcp_arts else "Run `labloop setup` (or `--with-mcp`)",
     )
     console.print(table)
 
@@ -1085,13 +1099,310 @@ def review(
         )
 
 
+@app.command("setup")
+def setup_cmd(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+    writer: Annotated[
+        str, typer.Option("--writer", help="auto | codex | claude | antigravity")
+    ] = "auto",
+    targets: Annotated[str, typer.Option("--targets")] = "antigravity,claude,codex",
+    scope: Annotated[str, typer.Option("--scope", help="workspace | global")] = "workspace",
+    mode: Annotated[str, typer.Option("--mode", help="copy | symlink")] = "copy",
+    profile: Annotated[str, typer.Option("--profile", help="all | core | workspace")] = "workspace",
+    with_mcp: Annotated[
+        bool, typer.Option("--with-mcp/--no-mcp", help="Register local labloop MCP server.")
+    ] = True,
+    reconfigure: Annotated[
+        bool,
+        typer.Option("--reconfigure/--no-reconfigure", help="Overwrite reviewer panel config."),
+    ] = False,
+    probe: Annotated[
+        bool, typer.Option("--probe/--no-probe", help="Run `<cli> --version` health checks.")
+    ] = False,
+    labloop_cmd: Annotated[
+        str, typer.Option("--labloop-cmd", help="CLI prefix for hooks and MCP configs.")
+    ] = "labloop",
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Turnkey setup: detect CLIs, auto-configure reviewers, skills, hooks & MCP."""
+    norm_scope = scope.strip().lower()
+    target_list = [t.strip() for t in targets.split(",") if t.strip()]
+    try:
+        if norm_scope == "global":
+            summary = setup_agent_sessions(
+                root,
+                targets=target_list,
+                mode=mode,
+                scope="global",
+                profile="all" if profile == "workspace" else profile,
+                with_hooks=True,
+                with_commands=True,
+                with_mcp=with_mcp,
+                labloop_cmd=labloop_cmd,
+            )
+            payload: dict = {"scope": "global", "session_summary": summary}
+        else:
+            payload = bootstrap_workspace(
+                root,
+                writer=writer,
+                targets=target_list,
+                profile=profile,
+                install_mode=mode,
+                with_mcp=with_mcp,
+                reconfigure=reconfigure,
+                probe=probe,
+                labloop_cmd=labloop_cmd,
+            )
+    except (ValueError, FileNotFoundError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if as_json:
+        typer.echo(json.dumps(payload, indent=2))
+        return
+
+    if norm_scope == "global":
+        console.print("[green]Global LabLoop session & MCP setup complete.[/green]")
+        for tgt, names in payload["session_summary"]["installed_skills"].items():
+            console.print(f"  {tgt}: {len(names)} skill(s)")
+        return
+
+    console.print(f"[bold green]LabLoop workspace ready:[/bold green] {payload['workspace_root']}")
+    console.print(
+        f"  Detected CLIs: {', '.join(payload['available_agents']) or 'none'} | "
+        f"Writer: [cyan]{payload['writer']}[/cyan]"
+    )
+    console.print(
+        f"  Reviewer mode: [cyan]{payload['reviewer_mode']}[/cyan] "
+        f"({len(payload['paper_reviewers'])} paper reviewer(s))"
+    )
+    mcp_list = payload["session_summary"].get("mcp_configs", [])
+    if mcp_list:
+        console.print(f"  MCP configs: {len(mcp_list)} updated")
+    art = payload["paper_artifacts"]
+    if art.get("found"):
+        console.print(
+            f"  Paper detected: `{art['paper_dir']}/{art['draft_file']}` "
+            f"(bib={len(art.get('bib_files', []))}, latex_inputs={art.get('has_latex_inputs')})"
+        )
+
+
+@app.command("start")
+def start_cmd(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+    writer: Annotated[
+        str, typer.Option("--writer", help="auto | codex | claude | antigravity")
+    ] = "auto",
+    mode: Annotated[str, typer.Option("--mode", help="auto | research | paper")] = "auto",
+    venue: Annotated[str, typer.Option("--venue")] = "",
+    prompt: Annotated[str | None, typer.Option("--prompt")] = None,
+    flush: Annotated[bool, typer.Option("--flush")] = False,
+    reconfigure: Annotated[bool, typer.Option("--reconfigure/--no-reconfigure")] = False,
+    with_mcp: Annotated[bool, typer.Option("--with-mcp/--no-mcp")] = True,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """Bootstrap the workspace automatically and launch your interactive agent session."""
+    try:
+        payload = bootstrap_workspace(
+            root,
+            writer=writer,
+            mode=mode,
+            venue=venue,
+            prompt=prompt,
+            flush=flush,
+            with_mcp=with_mcp,
+            reconfigure=reconfigure,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    if as_json:
+        typer.echo(json.dumps(payload, indent=2))
+        if dry_run:
+            return
+    else:
+        console.print(
+            f"[bold cyan]Starting {payload['writer']}[/bold cyan] | "
+            f"reviewers={len(payload['paper_reviewers'])} ({payload['reviewer_mode']}) | "
+            f"paper_found={payload['paper_artifacts']['found']}"
+        )
+        if dry_run:
+            console.print(f"Command: {payload['launch_argv'][0]} ...")
+            console.print(f"Prompt:  {payload['initial_prompt']}")
+            return
+
+    binary = payload["launch_argv"][0]
+    if shutil.which(binary) is None:
+        console.print(
+            f"[red]Agent CLI '{binary}' not found on PATH.[/red] Install it or pass `--writer`."
+        )
+        raise typer.Exit(code=1)
+
+    proc = subprocess.run(payload["launch_argv"], cwd=payload["workspace_root"])
+    if proc.returncode != 0:
+        raise typer.Exit(code=proc.returncode)
+
+
+@app.command("paper")
+def paper_cmd(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+    draft: Annotated[str | None, typer.Option("--draft", help="Optional draft path.")] = None,
+    claims: Annotated[str, typer.Option("--claims")] = "claims.md",
+    venue: Annotated[str, typer.Option("--venue")] = "",
+    writer: Annotated[
+        str, typer.Option("--writer", help="auto | codex | claude | antigravity")
+    ] = "auto",
+    action: Annotated[
+        str, typer.Option("--action", help="interactive | audit | review | loop")
+    ] = "interactive",
+    max_rounds: Annotated[int | None, typer.Option("--max-rounds")] = None,
+    target_score: Annotated[float | None, typer.Option("--target-score")] = None,
+    personas: Annotated[str, typer.Option("--personas")] = "",
+    verify_bib: Annotated[bool, typer.Option("--verify-bib/--no-verify-bib")] = False,
+    reconfigure: Annotated[bool, typer.Option("--reconfigure/--no-reconfigure")] = False,
+    with_mcp: Annotated[bool, typer.Option("--with-mcp/--no-mcp")] = True,
+    dry_run: Annotated[bool, typer.Option("--dry-run")] = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """One-command paper audit, cross-model review, automated polish loop, or session launch."""
+    norm_action = action.strip().lower()
+    if norm_action not in {"interactive", "audit", "review", "loop"}:
+        console.print(
+            f"[red]Unknown --action '{action}'. Valid: interactive, audit, review, loop.[/red]"
+        )
+        raise typer.Exit(code=1)
+
+    try:
+        boot = bootstrap_workspace(
+            root,
+            writer=writer,
+            mode="paper",
+            venue=venue,
+            with_mcp=with_mcp,
+            reconfigure=reconfigure,
+        )
+    except (ValueError, FileNotFoundError) as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise typer.Exit(code=1) from exc
+
+    ws_root = Path(boot["workspace_root"])
+    paths = WorkspacePaths(ws_root)
+    pdir, dfile = resolve_paper_target(ws_root, draft_file=draft)
+    persona_list = [p.strip() for p in personas.split(",") if p.strip()] or None
+
+    if norm_action == "audit":
+        res = run_paper_audit_and_bib(
+            paths,
+            paper_dir=pdir,
+            draft_file=dfile,
+            claims_file=claims,
+            verify_bib=verify_bib,
+        )
+        if as_json:
+            typer.echo(json.dumps(res, indent=2))
+        elif res["audit_passed"]:
+            console.print(f"[green]Paper audit PASSED[/green]: {pdir / dfile}")
+        else:
+            console.print(f"[red]Paper audit FAILED[/red]: {pdir / dfile}")
+            for v in res["audit_violations"]:
+                console.print(f"  - {v}")
+        if not res["audit_passed"]:
+            raise typer.Exit(code=2)
+        return
+
+    if norm_action == "review":
+        summary = run_paper_review_round(
+            paths,
+            paper_dir=pdir,
+            draft_file=dfile,
+            claims_file=claims,
+            max_rounds=max_rounds,
+            target_score=target_score,
+            venue=venue,
+            personas=persona_list,
+        )
+        if as_json:
+            typer.echo(summary.model_dump_json(indent=2))
+        else:
+            score_str = (
+                f"{summary.mean_score:.2f}/10" if summary.mean_score is not None else "pending"
+            )
+            console.print(
+                f"[bold cyan]Paper Round {summary.round_num}/{summary.max_rounds}[/bold cyan] — "
+                f"decision=[bold]{summary.decision}[/bold] | mean={score_str} | "
+                f"log={summary.log_path}"
+            )
+        if summary.decision == "FIX_AUDIT_FIRST":
+            raise typer.Exit(code=2)
+        return
+
+    if norm_action == "loop":
+        result = run_automated_paper_loop(
+            paths,
+            writer=boot["writer"],
+            paper_dir=pdir,
+            draft_file=dfile,
+            claims_file=claims,
+            venue=venue,
+            personas=persona_list,
+            max_rounds=max_rounds,
+            target_score=target_score,
+        )
+        if as_json:
+            typer.echo(json.dumps(result, indent=2))
+        else:
+            console.print(
+                f"[bold cyan]Paper Loop Complete[/bold cyan] — "
+                f"decision=[bold]{result['final_decision']}[/bold] | "
+                f"rounds={len(result['rounds'])} | log={result['log_path']}"
+            )
+        if result["final_decision"] == "FIX_AUDIT_FIRST":
+            raise typer.Exit(code=2)
+        return
+
+    # interactive
+    if as_json:
+        typer.echo(json.dumps(boot, indent=2))
+        if dry_run:
+            return
+    else:
+        console.print(
+            f"[bold cyan]Paper session ({boot['writer']})[/bold cyan] | "
+            f"target={pdir / dfile} | reviewers={len(boot['paper_reviewers'])}"
+        )
+        if dry_run:
+            console.print(f"Command: {boot['launch_argv'][0]} ...")
+            console.print(f"Prompt:  {boot['initial_prompt']}")
+            return
+
+    binary = boot["launch_argv"][0]
+    if shutil.which(binary) is None:
+        console.print(
+            f"[red]Agent CLI '{binary}' not found on PATH.[/red] Install it or pass `--writer`."
+        )
+        raise typer.Exit(code=1)
+    proc = subprocess.run(boot["launch_argv"], cwd=boot["workspace_root"])
+    if proc.returncode != 0:
+        raise typer.Exit(code=proc.returncode)
+
+
+@app.command("mcp")
+def mcp_cmd(
+    root: Annotated[Path, typer.Option("--root")] = Path("."),
+) -> None:
+    """Run the zero-dependency LabLoop stdio MCP server."""
+    serve_mcp_stdio(root.resolve())
+
+
 @app.command("paper-review")
 def paper_review_cmd(
     round_num: Annotated[int | None, typer.Option("--round")] = None,
     max_rounds: Annotated[int | None, typer.Option("--max-rounds")] = None,
     target_score: Annotated[float | None, typer.Option("--target-score")] = None,
-    paper_dir: Annotated[Path, typer.Option("--paper-dir")] = Path("paper"),
-    draft: Annotated[str, typer.Option("--draft")] = "draft.md",
+    paper_dir: Annotated[Path | None, typer.Option("--paper-dir")] = None,
+    draft: Annotated[str | None, typer.Option("--draft")] = None,
     claims: Annotated[str, typer.Option("--claims")] = "claims.md",
     venue: Annotated[str, typer.Option("--venue")] = "",
     personas: Annotated[
@@ -1112,7 +1423,9 @@ def paper_review_cmd(
 ) -> None:
     """Run a fresh-context multi-agent paper review round or check an edit whitelist."""
     paths = _ws(root)
-    resolved_paper_dir = paper_dir if paper_dir.is_absolute() else (paths.root / paper_dir)
+    resolved_paper_dir, resolved_draft = resolve_paper_target(
+        paths.root, paper_dir=paper_dir, draft_file=draft
+    )
 
     if check_whitelist is not None:
         wl_path = (
@@ -1141,7 +1454,7 @@ def paper_review_cmd(
                 paths,
                 rec_path,
                 paper_dir=resolved_paper_dir,
-                draft_file=draft,
+                draft_file=resolved_draft,
                 claims_file=claims,
                 round_num=round_num,
                 reviewer_name=reviewer_name,
@@ -1157,7 +1470,7 @@ def paper_review_cmd(
             summary = run_paper_review_round(
                 paths,
                 paper_dir=resolved_paper_dir,
-                draft_file=draft,
+                draft_file=resolved_draft,
                 claims_file=claims,
                 round_num=round_num,
                 max_rounds=max_rounds,
@@ -1314,6 +1627,13 @@ def session_setup_cmd(
             help="Write /labloop-* commands (Claude) & prompts (Codex).",
         ),
     ] = True,
+    with_mcp: Annotated[
+        bool,
+        typer.Option(
+            "--with-mcp/--no-mcp",
+            help="Register local `labloop mcp` stdio server in agent MCP configs.",
+        ),
+    ] = False,
     as_plugin: Annotated[
         bool,
         typer.Option(
@@ -1327,7 +1647,7 @@ def session_setup_cmd(
     ] = "labloop",
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Configure skills, commands/prompts, hooks, or plugin bundles for agent sessions."""
+    """Configure skills, commands/prompts, hooks, MCP, or plugin bundles for agent sessions."""
     try:
         summary = setup_agent_sessions(
             dest,
@@ -1337,6 +1657,7 @@ def session_setup_cmd(
             profile=profile,
             with_hooks=with_hooks,
             with_commands=with_commands,
+            with_mcp=with_mcp,
             as_plugin=as_plugin,
             labloop_cmd=labloop_cmd,
         )
