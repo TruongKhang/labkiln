@@ -12,7 +12,10 @@ from labloop.cli import app
 from labloop.models import PaperReviewerEntry
 from labloop.paper_review import (
     check_edit_whitelist,
+    discover_paper_artifacts,
+    expand_latex_inputs,
     record_paper_review_json,
+    run_paper_audit_and_bib,
     run_paper_review_round,
 )
 from labloop.state import init_workspace, load_config, save_config
@@ -229,3 +232,89 @@ def test_edit_whitelist_enforces_paths_ops_and_cap(tmp_path: Path) -> None:
     assert any("new_theorem_env" in v for v in violations)
     assert any("numerical_claim" in v for v in violations)
     assert any("max_edits_per_round" in v for v in violations)
+
+
+def test_expand_latex_inputs_nested_comments_and_cycles(tmp_path: Path) -> None:
+    paths = init_workspace(tmp_path, project_name="latex-proj", primary_metric="acc")
+    run_dir = paths.run_dir("H001", "r1")
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "metrics.json").write_text(
+        json.dumps(
+            {
+                "run_id": "r1",
+                "hypothesis_id": "H001",
+                "tier": 2,
+                "scalars": {"acc": 0.88},
+                "seeds": [1, 2, 3],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    sec_dir = tmp_path / "sections"
+    sec_dir.mkdir()
+    (sec_dir / "results.tex").write_text(
+        "We achieve 50\\% faster training and [H001/r1] acc=0.9900.\n"
+        "\\input{sections/sub}\n",
+        encoding="utf-8",
+    )
+    (sec_dir / "sub.tex").write_text(
+        "Nested detail.\n"
+        "\\input{sections/results}\n",  # cycle back to parent
+        encoding="utf-8",
+    )
+    (tmp_path / "main.tex").write_text(
+        "\\documentclass{article}\n"
+        "\\begin{document}\n"
+        "% \\input{sections/ignored_comment}\n"
+        "\\input{sections/results}\n"
+        "\\include{sections/missing_sec}\n"
+        "\\end{document}\n",
+        encoding="utf-8",
+    )
+
+    expanded, included = expand_latex_inputs(tmp_path / "main.tex")
+    assert len(included) == 2
+    assert "Nested detail." in expanded
+    assert "ignored_comment" in expanded  # comment line preserved, NOT expanded
+    assert "skipped cyclic/deep include sections/results" in expanded
+    assert "missing include sections/missing_sec" in expanded
+
+    # Claim audit must catch acc=0.9900 inside \input{sections/results.tex}
+    audit_res = run_paper_audit_and_bib(paths)
+    assert audit_res["audit_passed"] is False
+    assert any("0.99" in v for v in audit_res["audit_violations"])
+
+
+def test_discover_paper_artifacts_tex_and_md(tmp_path: Path) -> None:
+    empty = discover_paper_artifacts(tmp_path)
+    assert empty["found"] is False
+
+    # Nested .tex with \documentclass + .bib
+    sub = tmp_path / "manuscript"
+    sub.mkdir()
+    (sub / "paper.tex").write_text(
+        "\\documentclass{article}\n\\input{sec1}\n\\begin{document}\\end{document}\n",
+        encoding="utf-8",
+    )
+    (sub / "refs.bib").write_text("@article{a, title={A}}\n", encoding="utf-8")
+    disc_tex = discover_paper_artifacts(tmp_path)
+    assert disc_tex["found"] is True
+    assert disc_tex["draft_file"] == "paper.tex"
+    assert disc_tex["has_latex_inputs"] is True
+    assert disc_tex["bib_files"] == ["manuscript/refs.bib"]
+
+    # main.tex at root takes priority over nested manuscript/paper.tex
+    (tmp_path / "main.tex").write_text("\\documentclass{article}\n", encoding="utf-8")
+    disc_main = discover_paper_artifacts(tmp_path)
+    assert disc_main["draft_file"] == "main.tex"
+
+    # paper/draft.md takes highest priority
+    paper_dir = tmp_path / "paper"
+    paper_dir.mkdir()
+    (paper_dir / "draft.md").write_text("# Draft\n", encoding="utf-8")
+    (paper_dir / "claims.md").write_text("# Claims\n", encoding="utf-8")
+    disc_md = discover_paper_artifacts(tmp_path)
+    assert disc_md["draft_file"] == "draft.md"
+    assert disc_md["claims_file"] == "paper/claims.md"
+    assert disc_md["has_latex_inputs"] is False

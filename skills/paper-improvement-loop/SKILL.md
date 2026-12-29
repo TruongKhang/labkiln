@@ -71,10 +71,15 @@ reviewer:
 
 1. **Run Audit Gate & Fresh-Context Review Round:**
    ```bash
-   labloop paper-review --paper-dir paper --draft draft.md --venue "ICLR 2027"
+   # Auto-discovers paper/draft.md, paper/main.tex, or main.tex and expands LaTeX \input/\include
+   labloop paper-review --venue "ICLR 2027"
+   # Or run the full bounded review -> headless writer revise -> re-audit loop in one command:
+   labloop paper --action loop --writer codex --venue "ICLR 2027"
    # Or fan out orthogonal personas without editing labloop.yaml:
    labloop paper-review --personas "methodology-critic,clarity-editor,claims-auditor"
    ```
+   Inside MCP-enabled sessions (`labloop mcp`), call `labloop_audit_paper`, `labloop_paper_review`,
+   and `labloop_run_fresh_agent` directly without opening a second terminal.
    - In **`packet` mode**, hand each generated `.labloop/reviews/paper_r<N>_<name>_request.md` to
      a **fresh zero-history session/sub-agent** (different model family preferred) and record each
      returned JSON verdict:

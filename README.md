@@ -52,8 +52,16 @@ uv run labloop init \
 # Check Python, Git, CUDA/nvidia-smi, SSH/sync, and workspace health
 uv run labloop doctor --root path/to/my-project
 
-# Configure skills, /labloop-* commands/prompts, and lifecycle hooks for your agent session
-uv run labloop session setup --dest path/to/my-project --targets antigravity,claude,codex
+# Turnkey setup: auto-detect Codex/Claude/Antigravity, wire cross-model reviewers, skills & MCP
+uv run labloop setup --root path/to/my-project --writer codex
+uv run labloop start --root path/to/my-project --writer codex
+
+# Existing paper project: audit (expands LaTeX \input/\include), review, or run full polish loop
+uv run labloop paper --root path/to/my-project --writer codex --venue "ICLR 2027"
+uv run labloop paper --root path/to/my-project --action loop --writer codex --venue "ICLR 2027"
+
+# Configure skills, /labloop* commands/prompts, hooks, and MCP explicitly
+uv run labloop session setup --dest path/to/my-project --targets antigravity,claude,codex --with-mcp
 
 # Or install skills only (copy or symlink; optional --scope global, --profile workspace)
 uv run labloop install-skills --dest path/to/my-project --targets antigravity,claude --mode copy
@@ -84,7 +92,11 @@ uv run labloop next --root path/to/my-project --json
 | `labloop safety-approve <hyp_id> <run_id>` | Interactive human safety sign-off token for ROS 2 / real-robot runs |
 | `labloop audit <markdown_file>` | Anti-fabrication verifier checking cited `[H###/run_id] key=value` claims against `metrics.json` |
 | `labloop install-skills` | Copy or symlink skills (`--scope workspace\|global`, `--profile all\|core\|workspace`) into agent workspaces |
-| `labloop session setup / context / launch-cmd / hook` | Configure skills, `/labloop-*` commands/prompts, plugins, lifecycle hooks (`SessionStart`/`PreToolUse`/`Stop`), and launcher specs for Antigravity, Claude Code & Codex |
+| `labloop setup` | Turnkey workspace setup: detect installed CLIs, auto-configure cross-model reviewers, skills, hooks, and MCP |
+| `labloop start` | Bootstrap workspace and launch an interactive `codex` / `claude` / `agy` session pre-seeded with context |
+| `labloop paper` | Auto-discover manuscript (`.md` or multi-file `.tex`), audit + verify `.bib`, review, or run automated polish loop |
+| `labloop mcp` | Zero-dependency stdio MCP server exposing status, next, audit, paper-review, whitelist, and fresh-agent delegation |
+| `labloop session setup / context / launch-cmd / hook` | Configure skills, `/labloop*` commands/prompts, plugins, MCP, lifecycle hooks (`SessionStart`/`PreToolUse`/`Stop`), and launcher specs for Antigravity, Claude Code & Codex |
 
 ## 23-Skill Suite
 

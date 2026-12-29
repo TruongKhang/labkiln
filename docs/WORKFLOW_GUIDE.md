@@ -324,7 +324,7 @@ When `labloop next --json` returns `SYNTHESIZE_REPORT`:
    labloop audit paper/draft.md
    ```
 5. **Multi-Round, Multi-Agent Paper Polish (`paper-improvement-loop`) & Rebuttal (`rebuttal-and-revision`):**
-   Run 1–2 rounds of `labloop paper-review` (`REVIEWER_BIAS_GUARD = true`, fresh zero-history reviewer context(s) per round, never passing `paper/PAPER_IMPROVEMENT_LOG.md` back to reviewers). Configure parallel reviewers in `labloop.yaml -> reviewer.paper_reviewers` or pass `--personas`, enforce optional prose-only guards via `--check-whitelist`, and route any requested new experiments through **`rebuttal-and-revision`** (`VERIFY` probes) before submission freeze.
+   Run 1–2 rounds of `labloop paper-review` (or turnkey `labloop paper --action loop --writer codex --venue "ICLR 2027"`, with automatic `main.tex` / `paper/draft.md` discovery and recursive LaTeX `\input{}` / `\include{}` expansion). `REVIEWER_BIAS_GUARD = true` enforces fresh zero-history reviewer context(s) per round and never passes `paper/PAPER_IMPROVEMENT_LOG.md` back to reviewers. Configure parallel reviewers in `labloop.yaml -> reviewer.paper_reviewers` (or let `labloop setup` auto-configure installed `claude`/`agy`/`codex` CLIs), enforce optional prose-only guards via `--check-whitelist`, and route any requested new experiments through **`rebuttal-and-revision`** (`VERIFY` probes) before submission freeze.
 
 ---
 
