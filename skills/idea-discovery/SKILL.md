@@ -31,6 +31,10 @@ Combines ARIS `idea-discovery`, `idea-discovery-robot`, and `idea-creator`, Auto
 2. **Dual-Model Independent Brainstorm (8–12 ideas):**
    - Generate candidate ideas independently from the primary agent and (when configured) a second
      model family before merging to avoid single-model mode collapse.
+   - Ask the second model through the `labloop_run_fresh_agent` MCP tool. Without it, run its CLI from
+     the workspace and read the answer from stdout:
+     `codex exec --skip-git-repo-check - < prompt.md > answer.md`. Do not use Codex's `-o <file>`: it
+     fails with `Not a directory` when a folder in the path is a symlink.
    - Mix **exploitation** (targeted fixes for top-confidence bottleneck `B1`) with **exploration**
      (structural reformulations, cross-domain mechanism transfer, recombination of partial wins).
 3. **Require Mechanistic `H0/H1` Format:**

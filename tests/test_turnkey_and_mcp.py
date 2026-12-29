@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import io
 import json
+import os
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -11,8 +13,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from labloop import __version__
 from labloop.cli import app
-from labloop.installer import register_mcp_configs, setup_agent_sessions
+from labloop.installer import SESSION_COMMANDS, register_mcp_configs, setup_agent_sessions
 from labloop.mcp_server import handle_jsonrpc_message, serve_mcp_stdio
 from labloop.models import PaperReviewerEntry
 from labloop.paper_review import run_automated_paper_loop
@@ -20,6 +23,7 @@ from labloop.session import (
     bootstrap_workspace,
     build_cross_model_reviewer_config,
     build_interactive_launch_argv,
+    build_launch_spec,
     run_fresh_agent_prompt,
 )
 from labloop.state import init_workspace, load_config, save_config
@@ -368,3 +372,68 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:
     doc = runner.invoke(app, ["doctor", "--root", str(tmp_path)])
     assert doc.exit_code == 0
     assert "MCP Servers" in doc.output
+
+
+# Mirrors the real CLI: `codex exec` exits 1 outside a git repository unless told to skip the check.
+FAKE_CODEX = """#!/bin/sh
+case " $* " in
+  *" --skip-git-repo-check "*) cat > /dev/null; echo '{reply}' ;;
+  *) echo "Not inside a trusted directory" >&2; exit 1 ;;
+esac
+"""
+
+
+def _install_fake_codex(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reply: str) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    codex = bin_dir / "codex"
+    codex.write_text(FAKE_CODEX.replace("{reply}", reply), encoding="utf-8")
+    codex.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a POSIX shell stub")
+def test_codex_runs_in_a_workspace_outside_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ws = tmp_path / "ws"
+    init_workspace(ws)
+    _install_fake_codex(tmp_path, monkeypatch, "FRESH_OK")
+    fresh = run_fresh_agent_prompt(
+        ws, task="Brainstorm", agent="codex", available_agents=["codex"]
+    )
+    assert fresh["exit_code"] == 0, fresh["stderr"]
+    assert "FRESH_OK" in fresh["stdout"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="uses a POSIX shell stub")
+@pytest.mark.parametrize("source", ["setup", "launch_spec"])
+def test_codex_reviewer_command_runs_outside_git(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str
+) -> None:
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    packet = tmp_path / "packet.md"
+    packet.write_text("Review this.", encoding="utf-8")
+    if source == "setup":
+        command = build_cross_model_reviewer_config("claude", ["claude", "codex"]).command
+    else:
+        command = build_launch_spec("claude", ws)["reviewer_cli_preset"]["command"]
+    _install_fake_codex(tmp_path, monkeypatch, "REVIEW_OK")
+    proc = subprocess.run(
+        command.format(prompt_file=packet), shell=True, cwd=ws, capture_output=True, text=True
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "REVIEW_OK" in proc.stdout
+
+
+def test_version_option() -> None:
+    result = runner.invoke(app, ["--version"])
+    assert result.exit_code == 0
+    assert result.output.strip() == f"labloop {__version__}"
+
+
+def test_router_command_puts_the_users_request_first() -> None:
+    body = SESSION_COMMANDS["labloop"]
+    assert body.index("the user's request") < body.index("existing manuscript")
+    assert "labloop init" in body

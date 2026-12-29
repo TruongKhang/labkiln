@@ -43,8 +43,12 @@ CLI_BINARY_MAP: dict[str, str] = {
     "antigravity": "agy",
 }
 
+# `codex exec` refuses to start outside a git repository, and a workspace need not be in one.
+# Its sandbox stays at the `codex exec` default (read-only).
+CODEX_EXEC_ARGV: list[str] = ["codex", "exec", "--skip-git-repo-check", "-"]
+
 REVIEWER_COMMAND_TEMPLATES: dict[str, str] = {
-    "codex": 'codex exec - < "{prompt_file}"',
+    "codex": " ".join(CODEX_EXEC_ARGV) + ' < "{prompt_file}"',
     "claude": 'claude -p "$(cat \'{prompt_file}\')"',
     "antigravity": 'agy -p "$(cat \'{prompt_file}\')"',
 }
@@ -359,7 +363,7 @@ def run_fresh_agent_prompt(
         )
     elif chosen == "codex":
         proc = subprocess.run(
-            ["codex", "exec", "-"],
+            CODEX_EXEC_ARGV,
             input=prompt_text,
             cwd=str(ws_root),
             capture_output=True,
@@ -915,7 +919,7 @@ def build_launch_spec(
             "headless_cmd": f'claude -p "{escaped}"',
             "reviewer_cli_preset": {
                 "mode": "cli",
-                "command": 'codex exec - < "{prompt_file}"',
+                "command": REVIEWER_COMMAND_TEMPLATES["codex"],
             },
             "notes": [
                 "Use `/labloop-tick`, `/labloop-status`, `/labloop-drop`, `/labloop-review`, "
@@ -951,7 +955,7 @@ def build_launch_spec(
             "headless_cmd": f'agy -p "{escaped}"',
             "reviewer_cli_preset": {
                 "mode": "cli",
-                "command": 'codex exec - < "{prompt_file}"',
+                "command": REVIEWER_COMMAND_TEMPLATES["codex"],
             },
             "notes": [
                 "Antigravity discovers workspace skills from `.agents/skills/` or plugins from "
