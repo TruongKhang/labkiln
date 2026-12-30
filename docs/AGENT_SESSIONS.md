@@ -117,7 +117,7 @@ Avoid correlated blind spots by pairing a different model family as the independ
 # Executor = Claude Code or Antigravity -> Reviewer = Codex CLI
 reviewer:
   mode: cli
-  command: 'codex exec - < "{prompt_file}"'
+  command: 'codex exec --skip-git-repo-check - < "{prompt_file}"'
   min_score: 6.5
 
 # Executor = Codex CLI -> Reviewer = Claude Code

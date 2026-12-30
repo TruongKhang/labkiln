@@ -117,6 +117,21 @@ app.add_typer(session_app, name="session")
 console = Console()
 
 
+def _print_version(value: bool) -> None:
+    if value:
+        typer.echo(f"labloop {__version__}")
+        raise typer.Exit()
+
+
+@app.callback()
+def _main(
+    version: bool = typer.Option(
+        False, "--version", callback=_print_version, is_eager=True, help="Show version and exit."
+    ),
+) -> None:
+    """Idea-in-the-loop research harness for ML, Computer Vision, and Robotics."""
+
+
 def _ws(root: Path) -> WorkspacePaths:
     paths = WorkspacePaths(root.resolve())
     if not paths.config_file.exists():
