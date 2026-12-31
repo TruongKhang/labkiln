@@ -17,15 +17,15 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, Field
 
-from labloop.audit import audit_markdown_claims, audit_text_claims
-from labloop.models import (
+from labkiln.audit import audit_markdown_claims, audit_text_claims
+from labkiln.models import (
     FailureCategory,
     PaperReviewerEntry,
     ReviewVerdict,
     utc_now,
 )
-from labloop.review import _extract_json_object
-from labloop.state import (
+from labkiln.review import _extract_json_object
+from labkiln.state import (
     WorkspacePaths,
     atomic_write_json,
     atomic_write_text,
@@ -52,7 +52,17 @@ _LATEX_COMMENT_RE = re.compile(r"(?<!\\)%.*$")
 _LATEX_INPUT_RE = re.compile(r"\\(?:input|include)\s*\{([^}]+)\}")
 _LATEX_DOC_RE = re.compile(r"\\documentclass\b")
 _SKIP_DISCOVERY_DIRS: frozenset[str] = frozenset(
-    {".git", ".labloop", ".venv", "__pycache__", "node_modules", ".agents", ".claude", ".codex"}
+    {
+        ".git",
+        ".labkiln",
+        ".labloop",
+        ".venv",
+        "__pycache__",
+        "node_modules",
+        ".agents",
+        ".claude",
+        ".codex",
+    }
 )
 _EXCLUDED_PAPER_MDS: frozenset[str] = frozenset(
     {"claims.md", "outline.md", "paper_improvement_log.md"}
@@ -122,10 +132,10 @@ def expand_latex_inputs(
                 replaced_any = True
 
                 if target is None:
-                    line_out_parts.append(f"{m.group(0)} % [labloop: missing include {ref}]")
+                    line_out_parts.append(f"{m.group(0)} % [labkiln: missing include {ref}]")
                     continue
                 if target in ancestors or depth >= max_depth:
-                    line_out_parts.append(f"% [labloop: skipped cyclic/deep include {ref}]")
+                    line_out_parts.append(f"% [labkiln: skipped cyclic/deep include {ref}]")
                     continue
 
                 if target not in seen_order:
@@ -663,7 +673,7 @@ def run_automated_paper_loop(
     writer_command: str | None = None,
 ) -> dict[str, Any]:
     """Run bounded review -> headless writer revision -> re-audit rounds automatically."""
-    from labloop.session import run_fresh_agent_prompt
+    from labkiln.session import run_fresh_agent_prompt
 
     config = load_config(paths)
     pdir, dfile = resolve_paper_target(paths.root, paper_dir=paper_dir, draft_file=draft_file)
@@ -712,7 +722,7 @@ def run_automated_paper_loop(
             f"Target venue: {venue or 'general ML/CV/Robotics venue'}.\n"
             "Rules:\n"
             "- Never fabricate numbers or alter verified experimental metrics.\n"
-            "- Preserve all `[H###/run_id] key=value` citations so `labloop audit` stays green.\n"
+            "- Preserve all `[H###/run_id] key=value` citations so `labkiln audit` stays green.\n"
             "- Do NOT copy or mention prior-round scores in the manuscript.\n\n"
             "Top Weaknesses:\n"
             + ("\n".join(weak_lines) if weak_lines else "- See improvement log.")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from labloop.models import (
+from labkiln.models import (
     DomainType,
     ProjectConfig,
     SentinelFinding,
@@ -12,12 +12,12 @@ from labloop.models import (
     SentinelSeverity,
     SentinelStatus,
 )
-from labloop.runners.base import evaluate_live_curve
-from labloop.sentinel.ml_core import check_ml_core
-from labloop.sentinel.robotics import check_robotics
-from labloop.sentinel.ros2_safety import verify_hardware_safety
-from labloop.sentinel.vision import check_vision
-from labloop.state import (
+from labkiln.runners.base import evaluate_live_curve
+from labkiln.sentinel.ml_core import check_ml_core
+from labkiln.sentinel.robotics import check_robotics
+from labkiln.sentinel.ros2_safety import verify_hardware_safety
+from labkiln.sentinel.vision import check_vision
+from labkiln.state import (
     WorkspacePaths,
     find_run_dir,
     load_live_metrics,
@@ -140,7 +140,7 @@ def run_sentinel(
                     + (
                         "Infrastructure error marker found in run.log."
                         if is_infra
-                        else "Wire LabLoopLogger."
+                        else "Wire LabKilnLogger."
                     )
                 ),
             )

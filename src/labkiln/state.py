@@ -14,7 +14,7 @@ from typing import Any
 
 import yaml
 
-from labloop.models import (
+from labkiln.models import (
     AutonomyMode,
     DomainType,
     IdeaPool,
@@ -37,7 +37,11 @@ class WorkspacePaths:
 
     @property
     def config_file(self) -> Path:
-        return self.root / "labloop.yaml"
+        primary = self.root / "labkiln.yaml"
+        legacy = self.root / "labloop.yaml"
+        if not primary.exists() and legacy.exists():
+            return legacy
+        return primary
 
     @property
     def problem_state_file(self) -> Path:
@@ -53,7 +57,11 @@ class WorkspacePaths:
 
     @property
     def meta_dir(self) -> Path:
-        return self.root / ".labloop"
+        primary = self.root / ".labkiln"
+        legacy = self.root / ".labloop"
+        if not primary.exists() and legacy.exists():
+            return legacy
+        return primary
 
     @property
     def ledger_file(self) -> Path:

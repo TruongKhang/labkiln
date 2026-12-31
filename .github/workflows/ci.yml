@@ -85,9 +85,9 @@ jobs:
         run: |
           TMP_WS=$(mktemp -d)
           trap 'rm -rf "$TMP_WS"' EXIT
-          uv run labloop doctor --root "$TMP_WS"
-          uv run labloop init --root "$TMP_WS" --domains dl_training,computer_vision --mode auto --goal "CI smoke" --metric acc
-          uv run labloop install-skills --dest "$TMP_WS" --targets antigravity,claude --mode copy
-          uv run labloop next --root "$TMP_WS" --json
-          uv run labloop wiki stats --root "$TMP_WS" --json
-          uv run labloop hyp baseline --root "$TMP_WS" --title "CI Baseline H000"
+          uv run labkiln doctor --root "$TMP_WS"
+          uv run labkiln init --root "$TMP_WS" --domains dl_training,computer_vision --mode auto --goal "CI smoke" --metric acc
+          uv run labkiln install-skills --dest "$TMP_WS" --targets antigravity,claude --mode copy
+          uv run labkiln next --root "$TMP_WS" --json
+          uv run labkiln wiki stats --root "$TMP_WS" --json
+          uv run labkiln hyp baseline --root "$TMP_WS" --title "CI Baseline H000"

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from labloop.models import (
+from labkiln.models import (
     DomainType,
     FailureCategory,
     HypothesisStatus,
@@ -14,7 +14,7 @@ from labloop.models import (
     MetricSpec,
     ProjectConfig,
 )
-from labloop.state import (
+from labkiln.state import (
     append_ledger_entry,
     init_workspace,
     lesson_decay_weight,
@@ -24,7 +24,7 @@ from labloop.state import (
     load_tree,
     save_tree,
 )
-from labloop.tree import (
+from labkiln.tree import (
     add_baseline,
     add_hypothesis,
     compute_pareto_frontier,

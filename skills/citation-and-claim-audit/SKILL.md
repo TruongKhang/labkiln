@@ -2,7 +2,7 @@
 name: citation-and-claim-audit
 description: >-
   Independently verifies bibliographic citations (DOI, arXiv ID, authors, venue, year via
-  cx_verify.py and wiki/papers/) and paper-to-evidence numeric fidelity (labloop audit on
+  cx_verify.py and wiki/papers/) and paper-to-evidence numeric fidelity (labkiln audit on
   paper/claims.md and paper/draft.md). Use before submitting, compiling, or finalizing any paper
   draft or literature-heavy report—always in a fresh context separate from the drafter.
 ---
@@ -11,7 +11,7 @@ description: >-
 
 Combines ARIS `citation-crosscheck` (`scripts/cx_verify.py`), `citation-discipline`,
 `evidence-precheck`, and `paper-claim-audit`, AutoSci `citation-verification`, and Orchestra
-`citation-workflow`, enforced mechanically by `labloop audit`.
+`citation-workflow`, enforced mechanically by `labkiln audit`.
 
 ## Vendored References & Scripts (Load on Demand)
 
@@ -34,15 +34,15 @@ text—never let the writer self-acquit its own citations or claims (see **`auto
 
 ### 1. Deterministic Numeric & Safety-Label Audit (`Type-A Gate`)
 ```bash
-labloop audit paper/claims.md
-labloop audit paper/draft.md
-labloop audit wiki/findings.md
+labkiln audit paper/claims.md
+labkiln audit paper/draft.md
+labkiln audit wiki/findings.md
 ```
 All three must exit `0` with zero violations:
 - Every `[H###/run_id] key=value` matches raw `experiments/<H###>/runs/<run_id>/metrics.json`
   within tolerance (`1e-3`).
 - Every `HARDWARE_VALIDATED` line cites a run backed by an unexpired human-signed
-  `.labloop/safety_tokens/<run_id>.json` and passing Sentinel (`PASS`/`WARN`).
+  `.labkiln/safety_tokens/<run_id>.json` and passing Sentinel (`PASS`/`WARN`).
 - No claim cites a `DROPPED`, missing, or `INVALID_HARNESS` run as positive evidence.
 
 ### 2. Bibliographic Verification (`paper/refs.bib` vs. `wiki/papers/`)

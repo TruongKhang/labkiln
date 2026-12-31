@@ -7,17 +7,17 @@ from pathlib import Path
 
 import yaml
 
-from labloop.models import (
+from labkiln.models import (
     DomainType,
     MetricsPayload,
     SafetyApprovalToken,
     SentinelReport,
     SentinelStatus,
 )
-from labloop.sentinel.robotics import interquartile_mean, wilson_interval
-from labloop.sentinel.ros2_safety import issue_safety_token, sha256_file, verify_hardware_safety
-from labloop.sentinel.runner import run_sentinel
-from labloop.state import (
+from labkiln.sentinel.robotics import interquartile_mean, wilson_interval
+from labkiln.sentinel.ros2_safety import issue_safety_token, sha256_file, verify_hardware_safety
+from labkiln.sentinel.runner import run_sentinel
+from labkiln.state import (
     atomic_write_json,
     init_workspace,
     load_config,

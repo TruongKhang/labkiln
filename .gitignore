@@ -6,6 +6,9 @@ __pycache__/
 dist/
 build/
 *.egg-info/
+.labkiln/snapshots/
+.labkiln/jobs/
+.labkiln/safety_tokens/
 .labloop/snapshots/
 .labloop/jobs/
 .labloop/safety_tokens/

@@ -44,13 +44,13 @@ with Orchestra `18-multimodal/{openvla-oft,openpi,cosmos-policy}`.
 
 ## Bilateral Routing & Non-Negotiable VLA Contracts
 
-If `labloop.yaml` exists, co-load **`research-pipeline`**.
+If `labkiln.yaml` exists, co-load **`research-pipeline`**.
 1. **Rung-0A Closed-Loop GT Demo Replay Gate (`INVALID_HARNESS` on fail):** Replay 3 training demos
    through the exact `unnormalize -> frame_transform -> controller -> env.step` stack. Log
    `interface_contract.demo_replay_success`. If `<0.80`, **block training** (check `q01/q99` vs
    `mean/std` normalizer stats, gripper polarity, quaternion order, or joint-name mapping!).
 2. **Closed-Loop Rollout Mandatory:** Never promote a VLA/IL checkpoint on offline action MSE/L1
-   alone (`labloop sentinel` marks `VLA_OFFLINE_ONLY` as `CRITICAL` at Tier-1+).
+   alone (`labkiln sentinel` marks `VLA_OFFLINE_ONLY` as `CRITICAL` at Tier-1+).
 3. **Policy-Input Tensor Filmstrips:** Dump frames from the *actual normalized tensor fed into the
    policy* (catches black frames, wrist-cam flip, RGB/BGR swap, or crop-out-of-view immediately).
 4. **Model-Family Invariants (from Orchestra):**

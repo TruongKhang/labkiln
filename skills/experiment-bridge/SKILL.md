@@ -24,35 +24,35 @@ Combines ARIS `experiment-bridge` / `research-implement-feature` / `run-experime
 1. **Runnable Spine & Assumption Ledger:** Implement the minimal atomic change for the hypothesis.
    Declare every under-determined choice (LR scaling, normalizer, frame convention, `fp32` upcast)
    explicitly before running.
-2. **Instrument with `LabLoopLogger` (`templates/labloop_metrics.py`):** Emit incremental
+2. **Instrument with `LabKilnLogger` (`templates/labkiln_metrics.py`):** Emit incremental
    `live_metrics.jsonl` records via `log_step(...)` and final `metrics.json` via `finalize(...)`
    (including `slices`, `interface_contract`, `domain_stats`, `visual_artifacts`, and
    `split_manifest`).
-3. **Commit Before Verify:** Commit atomic changes on `labloop/hyp-<id>` *before* running
-   `labloop run` so `metrics.json -> git_sha` always points to an exact reproducible commit.
+3. **Commit Before Verify:** Commit atomic changes on `labkiln/hyp-<id>` *before* running
+   `labkiln run` so `metrics.json -> git_sha` always points to an exact reproducible commit.
 4. **Launch (Foreground Tier-0, Detached Tier-1/2):**
    ```bash
    # Tier-0 fast probe
-   labloop run H001 --tier 0 --wait --cmd "uv run python train.py --probe"
+   labkiln run H001 --tier 0 --wait --cmd "uv run python train.py --probe"
 
    # Tier-1/2 multi-hour local or SSH GPU run
-   labloop gate H001 --tier 1
-   labloop run H001 --tier 1 --detach --target lab_gpu --cmd "uv run python train.py"
+   labkiln gate H001 --tier 1
+   labkiln run H001 --tier 1 --detach --target lab_gpu --cmd "uv run python train.py"
    ```
 5. **Non-Polling Adaptive Monitoring (No `tqdm` Context Burn):**
    - Check `T+2m` (startup/VRAM/deadlock), `T+10m` (post-warmup peak LR), then `35% / 55% / 75%`
-     progress rungs using `labloop sentinel <run_id> --live` and `labloop logs <run_id> --tail 40`.
+     progress rungs using `labkiln sentinel <run_id> --live` and `labkiln logs <run_id> --tail 40`.
    - If the live watchdog reports `FAIL` (NaN, deadlock, physics explosion, or hopeless post-warmup
-     curve trailing `H000`), terminate cleanly via `labloop abort <run_id>` (kills full PGID/tree!).
-6. **Pull & Verify:** On remote completion, run `labloop pull <run_id>`, then
-   `labloop sentinel <run_id>`. Keep improvements on branch; revert regressions cleanly via
+     curve trailing `H000`), terminate cleanly via `labkiln abort <run_id>` (kills full PGID/tree!).
+6. **Pull & Verify:** On remote completion, run `labkiln pull <run_id>`, then
+   `labkiln sentinel <run_id>`. Keep improvements on branch; revert regressions cleanly via
    `git revert` / `git reset` while preserving snapshots and `run.log`.
 
 ## Parallel Execution & Early-Drop Backtracking
 
-- **Disjoint Worktrees & GPU Targets:** Parallel `Top-K` pilot or Fork-and-Flush runs require separate `git worktree` checkouts (`labloop/hyp-<id>`) and disjoint GPUs/compute targets (serialize GPU launches if sharing one GPU). Only the Coordinator mutates `research_tree.json`, `idea_pool.json`, or `.labloop/ledger.jsonl` via `labloop gate`, `labloop decide`, or `labloop hyp drop`.
-- **Early Drop on Live Collapse or Worse-Than-Baseline:** If `labloop sentinel <run_id> --live` reports `FAIL` or post-warmup curves hopelessly trail `H000`, abort via `labloop abort <run_id>`, verify via **`failure-repair`** (`triage_run.py`) that the harness is clean, then either:
-  - Run `labloop hyp drop <H###> --reason-type worse_than_baseline --note "<reason>"` and `labloop next --json` to immediately backtrack to the next ranked idea, OR
-  - Run `labloop decide <H###> --run-id <run_id> --falsified --note "<reason>"` for a full Fork-and-Flush round.
+- **Disjoint Worktrees & GPU Targets:** Parallel `Top-K` pilot or Fork-and-Flush runs require separate `git worktree` checkouts (`labkiln/hyp-<id>`) and disjoint GPUs/compute targets (serialize GPU launches if sharing one GPU). Only the Coordinator mutates `research_tree.json`, `idea_pool.json`, or `.labkiln/ledger.jsonl` via `labkiln gate`, `labkiln decide`, or `labkiln hyp drop`.
+- **Early Drop on Live Collapse or Worse-Than-Baseline:** If `labkiln sentinel <run_id> --live` reports `FAIL` or post-warmup curves hopelessly trail `H000`, abort via `labkiln abort <run_id>`, verify via **`failure-repair`** (`triage_run.py`) that the harness is clean, then either:
+  - Run `labkiln hyp drop <H###> --reason-type worse_than_baseline --note "<reason>"` and `labkiln next --json` to immediately backtrack to the next ranked idea, OR
+  - Run `labkiln decide <H###> --run-id <run_id> --falsified --note "<reason>"` for a full Fork-and-Flush round.
 
-See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for execution and monitoring recipes.
+See `docs/WORKFLOW_GUIDE.md` in the `labkiln` harness repository for execution and monitoring recipes.

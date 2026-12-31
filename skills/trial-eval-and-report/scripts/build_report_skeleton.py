@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Dependency-free audit-safe research report skeleton builder for LabLoop.
+"""Dependency-free audit-safe research report skeleton builder for LabKiln.
 
 Usage:
     python build_report_skeleton.py --root <workspace_root> [--out <report_path>]
 
 Every metric claim cites `[H###/run_id]` and `key=value` on the exact same line so
-`labloop audit` can verify every number against raw `metrics.json` on disk.
+`labkiln audit` can verify every number against raw `metrics.json` on disk.
 """
 
 from __future__ import annotations
@@ -83,8 +83,9 @@ def _validation_label(root: Path, run_id: str | None, sentinel: dict[str, Any] |
     sent_status = str((sentinel or {}).get("status", "")).upper()
     if sent_status not in {"PASS", "WARN"}:
         return "UNVERIFIED"
-    token_file = root / ".labloop" / "safety_tokens" / f"{run_id}.json"
-    if token_file.exists():
+    token_file = root / ".labkiln" / "safety_tokens" / f"{run_id}.json"
+    legacy_token_file = root / ".labloop" / "safety_tokens" / f"{run_id}.json"
+    if token_file.exists() or legacy_token_file.exists():
         return "HARDWARE_VALIDATED"
     return "SIM_VALIDATED"
 
@@ -219,15 +220,15 @@ def build_report(root: Path) -> str:
     lines.append("## Verification")
     lines.append("")
     lines.append("```powershell")
-    lines.append("labloop audit reports/research_report.md")
+    lines.append("labkiln audit reports/research_report.md")
     lines.append("```")
     lines.append("")
     return "\n".join(lines)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Build an audit-safe LabLoop report skeleton.")
-    parser.add_argument("--root", type=Path, default=Path("."), help="LabLoop workspace root.")
+    parser = argparse.ArgumentParser(description="Build an audit-safe LabKiln report skeleton.")
+    parser.add_argument("--root", type=Path, default=Path("."), help="LabKiln workspace root.")
     parser.add_argument("--out", type=Path, default=None, help="Output Markdown path.")
     args = parser.parse_args(argv)
 

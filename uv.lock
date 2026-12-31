@@ -39,7 +39,7 @@ wheels = [
 ]
 
 [[package]]
-name = "labloop"
+name = "labkiln"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

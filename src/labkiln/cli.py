@@ -1,4 +1,4 @@
-"""Typer CLI entrypoint for LabLoop."""
+"""Typer CLI entrypoint for LabKiln."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from labloop import __version__
-from labloop.audit import audit_markdown_claims
-from labloop.decision import compute_next_action, drop_hypothesis, evaluate_decision
-from labloop.gate import evaluate_gate
-from labloop.git_ops import is_git_repo
-from labloop.ideas import (
+from labkiln import __version__
+from labkiln.audit import audit_markdown_claims
+from labkiln.decision import compute_next_action, drop_hypothesis, evaluate_decision
+from labkiln.gate import evaluate_gate
+from labkiln.git_ops import is_git_repo
+from labkiln.ideas import (
     eliminate_idea,
     promote_ideas,
     propose_idea,
@@ -28,9 +28,9 @@ from labloop.ideas import (
     rerank_idea_pool,
     score_idea,
 )
-from labloop.installer import install_skills, setup_agent_sessions
-from labloop.mcp_server import serve_mcp_stdio
-from labloop.models import (
+from labkiln.installer import install_skills, setup_agent_sessions
+from labkiln.mcp_server import serve_mcp_stdio
+from labkiln.models import (
     AutonomyMode,
     BeliefUpdate,
     Bottleneck,
@@ -40,7 +40,7 @@ from labloop.models import (
     ReviewResult,
     SentinelStatus,
 )
-from labloop.paper_review import (
+from labkiln.paper_review import (
     check_git_diff_against_whitelist,
     record_paper_review_json,
     resolve_paper_target,
@@ -48,10 +48,10 @@ from labloop.paper_review import (
     run_paper_audit_and_bib,
     run_paper_review_round,
 )
-from labloop.review import _extract_json_object, run_review
-from labloop.runners.base import JobState, RunSpec, list_job_records, load_job_record
-from labloop.runners.local import abort_local, query_nvidia_smi_vram_mb, reconcile_local, run_local
-from labloop.runners.ssh import (
+from labkiln.review import _extract_json_object, run_review
+from labkiln.runners.base import JobState, RunSpec, list_job_records, load_job_record
+from labkiln.runners.local import abort_local, query_nvidia_smi_vram_mb, reconcile_local, run_local
+from labkiln.runners.ssh import (
     abort_ssh,
     choose_sync_mode,
     poll_ssh_status,
@@ -59,9 +59,9 @@ from labloop.runners.ssh import (
     run_ssh,
     tail_ssh_logs,
 )
-from labloop.sentinel.ros2_safety import issue_safety_token, verify_hardware_safety
-from labloop.sentinel.runner import run_sentinel
-from labloop.session import (
+from labkiln.sentinel.ros2_safety import issue_safety_token, verify_hardware_safety
+from labkiln.sentinel.runner import run_sentinel
+from labkiln.session import (
     bootstrap_workspace,
     build_launch_spec,
     build_session_context,
@@ -69,7 +69,7 @@ from labloop.session import (
     inspect_session_readiness,
     render_session_context_markdown,
 )
-from labloop.state import (
+from labkiln.state import (
     WorkspacePaths,
     find_run_dir,
     init_workspace,
@@ -86,8 +86,8 @@ from labloop.state import (
     save_tree,
     total_gpu_hours_used,
 )
-from labloop.tree import add_baseline, add_hypothesis, render_tree_markdown
-from labloop.wiki import (
+from labkiln.tree import add_baseline, add_hypothesis, render_tree_markdown
+from labkiln.wiki import (
     add_wiki_edge,
     ingest_paper,
     refresh_query_pack,
@@ -95,7 +95,7 @@ from labloop.wiki import (
 )
 
 app = typer.Typer(
-    name="labloop",
+    name="labkiln",
     help="Idea-in-the-loop research harness for ML, Computer Vision, and Robotics.",
     no_args_is_help=True,
 )
@@ -119,7 +119,7 @@ console = Console()
 
 def _print_version(value: bool) -> None:
     if value:
-        typer.echo(f"labloop {__version__}")
+        typer.echo(f"labkiln {__version__}")
         raise typer.Exit()
 
 
@@ -136,7 +136,7 @@ def _ws(root: Path) -> WorkspacePaths:
     paths = WorkspacePaths(root.resolve())
     if not paths.config_file.exists():
         console.print(
-            f"[red]No labloop.yaml found at {paths.root}. Run `labloop init` first.[/red]"
+            f"[red]No labkiln.yaml found at {paths.root}. Run `labkiln init` first.[/red]"
         )
         raise typer.Exit(code=1)
     return paths
@@ -179,7 +179,7 @@ def init(
         str, typer.Option("--metric", help="Primary metric name.")
     ] = "primary_metric",
 ) -> None:
-    """Initialize a LabLoop research workspace."""
+    """Initialize a LabKiln research workspace."""
     domain_list = [DomainType(d.strip()) for d in domains.split(",") if d.strip()]
     paths = init_workspace(
         root,
@@ -189,7 +189,7 @@ def init(
         goal=goal,
         primary_metric=metric,
     )
-    console.print(f"[green]Initialized LabLoop workspace at {paths.root}[/green]")
+    console.print(f"[green]Initialized LabKiln workspace at {paths.root}[/green]")
     console.print(f"Domains: {[d.value for d in domain_list]} | Mode: {mode.value}")
 
 
@@ -198,7 +198,7 @@ def doctor(
     root: Annotated[Path, typer.Option("--root")] = Path("."),
 ) -> None:
     """Check Python, Git, GPU, SSH/sync tools, and workspace health."""
-    table = Table(title=f"LabLoop Doctor (v{__version__})")
+    table = Table(title=f"LabKiln Doctor (v{__version__})")
     table.add_column("Check", style="cyan")
     table.add_column("Status")
     table.add_column("Detail")
@@ -234,7 +234,7 @@ def doctor(
     if ws_path.config_file.exists():
         cfg = load_config(ws_path)
         table.add_row(
-            "labloop.yaml", "[green]OK[/green]", f"domains={[d.value for d in cfg.domains]}"
+            "labkiln.yaml", "[green]OK[/green]", f"domains={[d.value for d in cfg.domains]}"
         )
         for tname, tcfg in cfg.compute.targets.items():
             if tcfg.type == "ssh":
@@ -245,7 +245,7 @@ def doctor(
                 )
     else:
         table.add_row(
-            "labloop.yaml", "[yellow]NOT INIT[/yellow]", "Run `labloop init` in workspace"
+            "labkiln.yaml", "[yellow]NOT INIT[/yellow]", "Run `labkiln init` in workspace"
         )
 
     readiness = inspect_session_readiness(root)
@@ -259,7 +259,7 @@ def doctor(
         "[green]OK[/green]" if present_arts else "[yellow]NONE[/yellow]",
         ", ".join(present_arts)
         if present_arts
-        else "Run `labloop setup` or `labloop session setup --targets antigravity,claude,codex`",
+        else "Run `labkiln setup` or `labkiln session setup --targets antigravity,claude,codex`",
     )
     mcp_arts = [
         k for k in ("antigravity_mcp", "claude_mcp", "codex_mcp") if readiness["artifacts"].get(k)
@@ -267,7 +267,7 @@ def doctor(
     table.add_row(
         "MCP Servers",
         "[green]OK[/green]" if mcp_arts else "[yellow]NONE[/yellow]",
-        ", ".join(mcp_arts) if mcp_arts else "Run `labloop setup` (or `--with-mcp`)",
+        ", ".join(mcp_arts) if mcp_arts else "Run `labkiln setup` (or `--with-mcp`)",
     )
     console.print(table)
 
@@ -920,7 +920,7 @@ def run(
 
     if not skip_gate and tier not in node.gate_passed_tiers:
         console.print(
-            f"[red]Gate not passed for {hyp_id} tier {tier}. Run `labloop gate {hyp_id} "
+            f"[red]Gate not passed for {hyp_id} tier {tier}. Run `labkiln gate {hyp_id} "
             f"--tier {tier}` first.[/red]"
         )
         raise typer.Exit(code=2)
@@ -1125,7 +1125,7 @@ def setup_cmd(
     mode: Annotated[str, typer.Option("--mode", help="copy | symlink")] = "copy",
     profile: Annotated[str, typer.Option("--profile", help="all | core | workspace")] = "workspace",
     with_mcp: Annotated[
-        bool, typer.Option("--with-mcp/--no-mcp", help="Register local labloop MCP server.")
+        bool, typer.Option("--with-mcp/--no-mcp", help="Register local labkiln MCP server.")
     ] = True,
     reconfigure: Annotated[
         bool,
@@ -1134,9 +1134,9 @@ def setup_cmd(
     probe: Annotated[
         bool, typer.Option("--probe/--no-probe", help="Run `<cli> --version` health checks.")
     ] = False,
-    labloop_cmd: Annotated[
-        str, typer.Option("--labloop-cmd", help="CLI prefix for hooks and MCP configs.")
-    ] = "labloop",
+    labkiln_cmd: Annotated[
+        str, typer.Option("--labkiln-cmd", help="CLI prefix for hooks and MCP configs.")
+    ] = "labkiln",
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
     """Turnkey setup: detect CLIs, auto-configure reviewers, skills, hooks & MCP."""
@@ -1153,7 +1153,7 @@ def setup_cmd(
                 with_hooks=True,
                 with_commands=True,
                 with_mcp=with_mcp,
-                labloop_cmd=labloop_cmd,
+                labkiln_cmd=labkiln_cmd,
             )
             payload: dict = {"scope": "global", "session_summary": summary}
         else:
@@ -1166,7 +1166,7 @@ def setup_cmd(
                 with_mcp=with_mcp,
                 reconfigure=reconfigure,
                 probe=probe,
-                labloop_cmd=labloop_cmd,
+                labkiln_cmd=labkiln_cmd,
             )
     except (ValueError, FileNotFoundError) as exc:
         console.print(f"[red]{exc}[/red]")
@@ -1177,12 +1177,12 @@ def setup_cmd(
         return
 
     if norm_scope == "global":
-        console.print("[green]Global LabLoop session & MCP setup complete.[/green]")
+        console.print("[green]Global LabKiln session & MCP setup complete.[/green]")
         for tgt, names in payload["session_summary"]["installed_skills"].items():
             console.print(f"  {tgt}: {len(names)} skill(s)")
         return
 
-    console.print(f"[bold green]LabLoop workspace ready:[/bold green] {payload['workspace_root']}")
+    console.print(f"[bold green]LabKiln workspace ready:[/bold green] {payload['workspace_root']}")
     console.print(
         f"  Detected CLIs: {', '.join(payload['available_agents']) or 'none'} | "
         f"Writer: [cyan]{payload['writer']}[/cyan]"
@@ -1407,7 +1407,7 @@ def paper_cmd(
 def mcp_cmd(
     root: Annotated[Path, typer.Option("--root")] = Path("."),
 ) -> None:
-    """Run the zero-dependency LabLoop stdio MCP server."""
+    """Run the zero-dependency LabKiln stdio MCP server."""
     serve_mcp_stdio(root.resolve())
 
 
@@ -1639,14 +1639,14 @@ def session_setup_cmd(
         bool,
         typer.Option(
             "--with-commands/--no-commands",
-            help="Write /labloop-* commands (Claude) & prompts (Codex).",
+            help="Write /labkiln-* commands (Claude) & prompts (Codex).",
         ),
     ] = True,
     with_mcp: Annotated[
         bool,
         typer.Option(
             "--with-mcp/--no-mcp",
-            help="Register local `labloop mcp` stdio server in agent MCP configs.",
+            help="Register local `labkiln mcp` stdio server in agent MCP configs.",
         ),
     ] = False,
     as_plugin: Annotated[
@@ -1656,10 +1656,10 @@ def session_setup_cmd(
             help="Package Antigravity/Claude skills & hooks as native plugin bundles.",
         ),
     ] = False,
-    labloop_cmd: Annotated[
+    labkiln_cmd: Annotated[
         str,
-        typer.Option("--labloop-cmd", help="CLI command prefix invoked by lifecycle hooks."),
-    ] = "labloop",
+        typer.Option("--labkiln-cmd", help="CLI command prefix invoked by lifecycle hooks."),
+    ] = "labkiln",
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
     """Configure skills, commands/prompts, hooks, MCP, or plugin bundles for agent sessions."""
@@ -1674,7 +1674,7 @@ def session_setup_cmd(
             with_commands=with_commands,
             with_mcp=with_mcp,
             as_plugin=as_plugin,
-            labloop_cmd=labloop_cmd,
+            labkiln_cmd=labkiln_cmd,
         )
     except (ValueError, FileNotFoundError) as exc:
         console.print(f"[red]{exc}[/red]")

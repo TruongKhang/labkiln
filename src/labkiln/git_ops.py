@@ -74,7 +74,7 @@ def commit_before_verify(root: Path, hyp_id: str, note: str = "candidate change"
         return None
     if not is_dirty(root):
         return current_sha(root)
-    return commit_all(root, f"labloop({hyp_id}): {note}")
+    return commit_all(root, f"labkiln({hyp_id}): {note}")
 
 
 def revert_working_tree(root: Path, target_ref: str = "HEAD") -> bool:

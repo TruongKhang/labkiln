@@ -4,16 +4,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from labloop.models import (
+from labkiln.models import (
     DomainType,
     MetricDirection,
     MetricsPayload,
     MetricSpec,
     SentinelStatus,
 )
-from labloop.runners.base import evaluate_live_curve
-from labloop.sentinel.runner import run_sentinel
-from labloop.state import atomic_write_json, init_workspace, load_config
+from labkiln.runners.base import evaluate_live_curve
+from labkiln.sentinel.runner import run_sentinel
+from labkiln.state import atomic_write_json, init_workspace, load_config
 
 
 def test_ml_core_nan_leakage_and_invalid_harness(tmp_path: Path) -> None:

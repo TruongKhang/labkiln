@@ -10,8 +10,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from labloop.models import MetricDirection, MetricSpec, ProjectConfig, utc_now
-from labloop.state import WorkspacePaths, atomic_write_json
+from labkiln.models import MetricDirection, MetricSpec, ProjectConfig, utc_now
+from labkiln.state import WorkspacePaths, atomic_write_json
 
 
 class JobState(StrEnum):

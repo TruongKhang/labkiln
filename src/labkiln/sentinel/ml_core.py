@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import statistics
 
-from labloop.models import MetricsPayload, ProjectConfig, SentinelFinding, SentinelSeverity
+from labkiln.models import MetricsPayload, ProjectConfig, SentinelFinding, SentinelSeverity
 
 
 def check_ml_core(metrics: MetricsPayload, config: ProjectConfig) -> list[SentinelFinding]:

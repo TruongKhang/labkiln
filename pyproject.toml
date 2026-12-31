@@ -3,7 +3,7 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "labloop"
+name = "labkiln"
 version = "0.1.0"
 description = "Idea-in-the-loop research harness and portable agent skill suite for ML, Computer Vision, and Robotics."
 readme = "README.md"
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-labloop = "labloop.cli:app"
+labkiln = "labkiln.cli:app"
 
 [dependency-groups]
 dev = [
@@ -26,7 +26,7 @@ dev = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/labloop"]
+packages = ["src/labkiln"]
 
 [tool.ruff]
 line-length = 100

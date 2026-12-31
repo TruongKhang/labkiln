@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Dependency-free claim-to-evidence matrix builder for LabLoop paper-writing.
+"""Dependency-free claim-to-evidence matrix builder for LabKiln paper-writing.
 
 Usage:
     python build_paper_claims.py --root <workspace_root> [--out <claims_path>]
 
 Every quantitative claim line includes exactly one `[H###/run_id]` citation and
 fixed-point `key=value` pairs matching `experiments/<H###>/runs/<run_id>/metrics.json`
-so `labloop audit paper/claims.md` passes deterministically.
+so `labkiln audit paper/claims.md` passes deterministically.
 """
 
 from __future__ import annotations
@@ -75,8 +75,9 @@ def _validation_label(root: Path, run_id: str | None, sentinel: dict[str, Any] |
     sent_status = str((sentinel or {}).get("status", "")).upper()
     if sent_status not in {"PASS", "WARN"}:
         return "UNVERIFIED"
-    token_file = root / ".labloop" / "safety_tokens" / f"{run_id}.json"
-    if token_file.exists():
+    token_file = root / ".labkiln" / "safety_tokens" / f"{run_id}.json"
+    legacy_token_file = root / ".labloop" / "safety_tokens" / f"{run_id}.json"
+    if token_file.exists() or legacy_token_file.exists():
         return "HARDWARE_VALIDATED"
     return "SIM_VALIDATED"
 
@@ -143,7 +144,7 @@ def build_paper_claims(root: Path) -> str:
         f"- **Baseline Anchor:** `{baseline_id or 'None'}`",
         "",
         "Every numeric claim below carries a single `[H###/run_id]` citation per line for",
-        "deterministic `labloop audit` verification against raw `metrics.json` on disk.",
+        "deterministic `labkiln audit` verification against raw `metrics.json` on disk.",
         "",
         "## Primary Claim-to-Evidence Table",
         "",
@@ -248,8 +249,8 @@ def build_paper_claims(root: Path) -> str:
             "## Mandatory Audit Verification",
             "",
             "```powershell",
-            "labloop audit paper/claims.md",
-            "labloop audit paper/draft.md",
+            "labkiln audit paper/claims.md",
+            "labkiln audit paper/draft.md",
             "```",
             "",
         ]
@@ -259,9 +260,9 @@ def build_paper_claims(root: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Build an audit-safe paper/claims.md matrix from LabLoop artifacts."
+        description="Build an audit-safe paper/claims.md matrix from LabKiln artifacts."
     )
-    parser.add_argument("--root", type=Path, default=Path("."), help="LabLoop workspace root.")
+    parser.add_argument("--root", type=Path, default=Path("."), help="LabKiln workspace root.")
     parser.add_argument("--out", type=Path, default=None, help="Output claims Markdown path.")
     args = parser.parse_args(argv)
 

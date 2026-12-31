@@ -1,4 +1,4 @@
-"""Sync pinned MIT/Apache-2.0 upstream reference manuals & scripts into labloop skills/.
+"""Sync pinned MIT/Apache-2.0 upstream reference manuals & scripts into labkiln skills/.
 
 Usage:
   uv run python scripts/sync_upstream_skills.py         # Fetch files & update UPSTREAM.md
@@ -719,7 +719,7 @@ def _write_upstream_docs(shas: dict[str, str], synced_count: int) -> None:
     lines = [
         "# Upstream Skill & Reference Attribution (`UPSTREAM.md`)",
         "",
-        "Pinned MIT / Apache-2.0 upstream sources vendored and combined into `labloop`.",
+        "Pinned MIT / Apache-2.0 upstream sources vendored and combined into `labkiln`.",
         f"Total vendored reference/script files: **{synced_count}**.",
         "",
         "| Key | Repository | License | Pinned Commit SHA |",
@@ -744,7 +744,7 @@ def _write_upstream_docs(shas: dict[str, str], synced_count: int) -> None:
     notices = [
         "# Third-Party Notices",
         "",
-        "`labloop` vendors and adapts reference documentation and helper scripts from the "
+        "`labkiln` vendors and adapts reference documentation and helper scripts from the "
         "following open-source projects:",
         "",
     ]

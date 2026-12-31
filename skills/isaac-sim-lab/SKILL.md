@@ -30,9 +30,9 @@ Selected from `robotics-agent-skills` `isaac-sim` (verified against Isaac Lab 3.
 - [demonstrations-and-ros2.md](references/demonstrations-and-ros2.md)
 - [debugging.md](references/debugging.md)
 
-## Bilateral Routing & LabLoop Integration
+## Bilateral Routing & LabKiln Integration
 
-If `labloop.yaml` exists, co-load **`research-pipeline`**. For every experiment:
+If `labkiln.yaml` exists, co-load **`research-pipeline`**. For every experiment:
 - **Isaac Lab 3.0 Break Warning:** Default physics backend is **Newton (Warp)**, quaternions are
   **`XYZW`**, asset data is `ProxyArray`, and CLI uses `isaaclab train` / `isaaclab play`.
   Verify against `--help` and installed source before coding.
@@ -40,4 +40,4 @@ If `labloop.yaml` exists, co-load **`research-pipeline`**. For every experiment:
   (PhysX/USD breadth-first vs URDF depth-first order!), verify RTX warmup frames are non-black,
   and pass signed axis-perturbation probe before RL/VLA runs.
 - **Warmup Grace & Zombie Cleanup:** Allow `warmup_grace_sec` for RTX shader compilation and
-  always terminate via `labloop abort` so orphaned `kit` processes never hold VRAM.
+  always terminate via `labkiln abort` so orphaned `kit` processes never hold VRAM.

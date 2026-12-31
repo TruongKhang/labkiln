@@ -4,13 +4,13 @@ description: >-
   Iteratively polishes a completed research manuscript across 2-3 fresh-context review -> fix ->
   re-audit rounds using one or multiple independent reviewer agents/models (with
   REVIEWER_BIAS_GUARD=true to prevent multi-round score inflation) and optional prose-only edit
-  whitelists. Use after paper-writing produces paper/draft.md and passes labloop audit.
+  whitelists. Use after paper-writing produces paper/draft.md and passes labkiln audit.
 ---
 
 # Paper Improvement Loop (Multi-Round, Multi-Agent Writing Polish)
 
-Ports ARIS's `auto-paper-improvement-loop` into `labloop` with deterministic `labloop audit`
-enforcement, parallel multi-reviewer panels (`labloop paper-review`), and fresh-context bias
+Ports ARIS's `auto-paper-improvement-loop` into `labkiln` with deterministic `labkiln audit`
+enforcement, parallel multi-reviewer panels (`labkiln paper-review`), and fresh-context bias
 prevention across every round.
 
 ## Vendored Reference (Load on Demand)
@@ -30,7 +30,7 @@ prevention across every round.
    `paper/outline.md`, `reports/research_report.md`, `wiki/lessons.yaml`). **Never** pass
    `paper/PAPER_IMPROVEMENT_LOG.md`, prior-round scores, or *"what I fixed since last round"*
    summaries to the reviewer.
-2. **Deterministic Audit Before Every Round:** `labloop paper-review` runs `labloop audit` on
+2. **Deterministic Audit Before Every Round:** `labkiln paper-review` runs `labkiln audit` on
    `paper/claims.md` and `paper/draft.md` before building packets and halts with
    `FIX_AUDIT_FIRST` on any numeric mismatch or unverified `HARDWARE_VALIDATED` label.
 3. **Bound Rounds (`MAX_ROUNDS = 2` default):** Empirically Round 1 fixes structural/argument gaps
@@ -40,7 +40,7 @@ prevention across every round.
    fixing prose to block forbidden paths (`.bib`, `.sty`), new `\cite{...}`, new theorem
    environments, or genuinely new numerical claims.
 
-## Multi-Agent Reviewer Panel Setup (`labloop.yaml`)
+## Multi-Agent Reviewer Panel Setup (`labkiln.yaml`)
 
 Configure one or multiple independent reviewers running **in parallel** via `ThreadPoolExecutor`:
 
@@ -62,7 +62,7 @@ reviewer:
       mode: packet   # or cli / openai_compat
 ```
 
-*(If `paper_reviewers` is empty, `labloop paper-review` falls back to `reviewer.mode` / `command` /
+*(If `paper_reviewers` is empty, `labkiln paper-review` falls back to `reviewer.mode` / `command` /
 `model`, and `--personas a,b,c` fans out multiple orthogonal personas automatically.)*
 
 ## Procedure
@@ -72,22 +72,22 @@ reviewer:
 1. **Run Audit Gate & Fresh-Context Review Round:**
    ```bash
    # Auto-discovers paper/draft.md, paper/main.tex, or main.tex and expands LaTeX \input/\include
-   labloop paper-review --venue "ICLR 2027"
+   labkiln paper-review --venue "ICLR 2027"
    # Or run the full bounded review -> headless writer revise -> re-audit loop in one command:
-   labloop paper --action loop --writer codex --venue "ICLR 2027"
-   # Or fan out orthogonal personas without editing labloop.yaml:
-   labloop paper-review --personas "methodology-critic,clarity-editor,claims-auditor"
+   labkiln paper --action loop --writer codex --venue "ICLR 2027"
+   # Or fan out orthogonal personas without editing labkiln.yaml:
+   labkiln paper-review --personas "methodology-critic,clarity-editor,claims-auditor"
    ```
-   Inside MCP-enabled sessions (`labloop mcp`), call `labloop_audit_paper`, `labloop_paper_review`,
-   and `labloop_run_fresh_agent` directly without opening a second terminal.
-   - In **`packet` mode**, hand each generated `.labloop/reviews/paper_r<N>_<name>_request.md` to
+   Inside MCP-enabled sessions (`labkiln mcp`), call `labkiln_audit_paper`, `labkiln_paper_review`,
+   and `labkiln_run_fresh_agent` directly without opening a second terminal.
+   - In **`packet` mode**, hand each generated `.labkiln/reviews/paper_r<N>_<name>_request.md` to
      a **fresh zero-history session/sub-agent** (different model family preferred) and record each
      returned JSON verdict:
      ```bash
-     labloop paper-review --round 1 --reviewer-name methodology-critic --record-json rev_r1.json
+     labkiln paper-review --round 1 --reviewer-name methodology-critic --record-json rev_r1.json
      ```
 2. **Check Round Decision (logged to `paper/PAPER_IMPROVEMENT_LOG.md`):**
-   - `FIX_AUDIT_FIRST` → fix `labloop audit` mismatches before requesting review.
+   - `FIX_AUDIT_FIRST` → fix `labkiln audit` mismatches before requesting review.
    - `STOP_READY` → freeze manuscript and run final **`citation-and-claim-audit`**.
    - `STOP_MAX_ROUNDS` → stop automatic polish; summarize remaining weaknesses for human sign-off.
    - `CONTINUE_REVISE` → proceed to Step 3.
@@ -98,10 +98,10 @@ reviewer:
      through **`rebuttal-and-revision`** (`VERIFY` probe via `experiment-bridge`).
    - Re-verify optional prose-only constraint:
      ```bash
-     labloop paper-review --check-whitelist paper/edit_whitelist.yaml
+     labkiln paper-review --check-whitelist paper/edit_whitelist.yaml
      ```
 4. **Re-Verify Deterministic Gates & Repeat:**
-   - Run `labloop audit paper/claims.md` and `labloop audit paper/draft.md`.
+   - Run `labkiln audit paper/claims.md` and `labkiln audit paper/draft.md`.
    - Re-run `cx_verify.py` via **`citation-and-claim-audit`** if any citation changed.
    - Return to Step 1 for Round `r + 1` (fresh zero-history reviewer context again!).
 

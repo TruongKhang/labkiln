@@ -7,16 +7,16 @@ import sys
 import tarfile
 from pathlib import Path
 
-from labloop.models import ComputeTarget
-from labloop.runners.base import JobState, RunSpec
-from labloop.runners.local import abort_local, run_local
-from labloop.runners.ssh import (
+from labkiln.models import ComputeTarget
+from labkiln.runners.base import JobState, RunSpec
+from labkiln.runners.local import abort_local, run_local
+from labkiln.runners.ssh import (
     build_rsync_command,
     build_tar_bytes,
     build_tar_ssh_command,
     choose_sync_mode,
 )
-from labloop.state import init_workspace, load_config, load_live_metrics, load_metrics
+from labkiln.state import init_workspace, load_config, load_live_metrics, load_metrics
 
 
 def test_local_runner_emits_live_and_final_metrics(tmp_path: Path) -> None:
@@ -26,13 +26,13 @@ def test_local_runner_emits_live_and_final_metrics(tmp_path: Path) -> None:
     script.write_text(
         "import json, os\n"
         "from pathlib import Path\n"
-        "rd = Path(os.environ['LABLOOP_RUN_DIR'])\n"
+        "rd = Path(os.environ['LABKILN_RUN_DIR'])\n"
         "(rd / 'live_metrics.jsonl').write_text("
         "json.dumps({'step': 1, 'train_loss': 0.5}) + '\\n')\n"
         "(rd / 'metrics.json').write_text(json.dumps({\n"
-        "  'run_id': os.environ['LABLOOP_RUN_ID'],\n"
-        "  'hypothesis_id': os.environ['LABLOOP_HYP_ID'],\n"
-        "  'tier': int(os.environ['LABLOOP_TIER']),\n"
+        "  'run_id': os.environ['LABKILN_RUN_ID'],\n"
+        "  'hypothesis_id': os.environ['LABKILN_HYP_ID'],\n"
+        "  'tier': int(os.environ['LABKILN_TIER']),\n"
         "  'scalars': {'primary_metric': 0.77}\n"
         "}))\n",
         encoding="utf-8",

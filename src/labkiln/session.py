@@ -10,8 +10,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from labloop.decision import compute_next_action
-from labloop.models import (
+from labkiln.decision import compute_next_action
+from labkiln.models import (
     AutonomyMode,
     DomainType,
     FailureCategory,
@@ -20,9 +20,9 @@ from labloop.models import (
     ReviewerConfig,
     utc_now,
 )
-from labloop.runners.base import JobState, list_job_records
-from labloop.sentinel.ros2_safety import is_hardware_command
-from labloop.state import (
+from labkiln.runners.base import JobState, list_job_records
+from labkiln.sentinel.ros2_safety import is_hardware_command
+from labkiln.state import (
     WorkspacePaths,
     atomic_write_text,
     init_workspace,
@@ -35,7 +35,7 @@ from labloop.state import (
     save_config,
     total_gpu_hours_used,
 )
-from labloop.tree import best_verified_node
+from labkiln.tree import best_verified_node
 
 CLI_BINARY_MAP: dict[str, str] = {
     "codex": "codex",
@@ -265,7 +265,7 @@ def _is_bias_guarded_path(root: Path, rel_or_abs: str) -> bool:
     resolved = p.resolve() if p.is_absolute() else (root.resolve() / p).resolve()
     parts = [part.lower() for part in resolved.parts]
     for idx in range(len(parts) - 1):
-        if parts[idx] == ".labloop" and parts[idx + 1] == "reviews":
+        if parts[idx] in {".labkiln", ".labloop"} and parts[idx + 1] == "reviews":
             return True
     return False
 
@@ -284,7 +284,7 @@ def run_fresh_agent_prompt(
     available_agents: list[str] | None = None,
 ) -> dict[str, Any]:
     """Run a fresh zero-history headless agent invocation (used by MCP & paper loop)."""
-    from labloop.paper_review import expand_latex_inputs
+    from labkiln.paper_review import expand_latex_inputs
 
     ws_root = root.resolve()
     paths = WorkspacePaths(ws_root)
@@ -414,7 +414,7 @@ def _build_bootstrap_prompt(
         return custom_prompt.strip()
     if flush:
         return (
-            "Run `labloop session context --flush` and execute a fresh Fork-and-Flush cycle "
+            "Run `labkiln session context --flush` and execute a fresh Fork-and-Flush cycle "
             "starting from the files only (50% random + 50% guided)."
         )
     if mode == "paper" or (mode == "auto" and paper_artifacts.get("found")):
@@ -424,12 +424,12 @@ def _build_bootstrap_prompt(
             dfile = paper_artifacts["draft_file"]
             bibs = ", ".join(paper_artifacts.get("bib_files", [])) or "none detected"
             return (
-                f"Use the LabLoop tools/skills to audit and polish my existing manuscript "
+                f"Use the LabKiln tools/skills to audit and polish my existing manuscript "
                 f"(`{pdir}/{dfile}`, bib files: {bibs}){venue_clause}. "
-                "Start by running `labloop_audit_paper` (or `labloop paper --action audit`), "
+                "Start by running `labkiln_audit_paper` (or `labkiln paper --action audit`), "
                 "delegate an independent fresh-context citation & claim audit via "
-                "`labloop_run_fresh_agent` if available, then run `labloop_paper_review` "
-                "(or `labloop paper-review`) and apply fixes cleanly."
+                "`labkiln_run_fresh_agent` if available, then run `labkiln_paper_review` "
+                "(or `labkiln paper-review`) and apply fixes cleanly."
             )
         return (
             f"Use `paper-writing`, `paper-figures`, `citation-and-claim-audit`, and "
@@ -437,9 +437,9 @@ def _build_bootstrap_prompt(
             f"{venue_clause}, audit every number and citation, and run multi-round polish."
         )
     return (
-        "Run `labloop doctor` and `labloop next --json` (or use `labloop_status` / "
-        "`labloop_next` MCP tools), then execute the returned action using the matching "
-        "LabLoop skills."
+        "Run `labkiln doctor` and `labkiln next --json` (or use `labkiln_status` / "
+        "`labkiln_next` MCP tools), then execute the returned action using the matching "
+        "LabKiln skills."
     )
 
 
@@ -459,13 +459,13 @@ def bootstrap_workspace(
     with_commands: bool = True,
     reconfigure: bool = False,
     probe: bool = False,
-    labloop_cmd: str = "labloop",
+    labkiln_cmd: str = "labkiln",
     detected_override: list[str] | None = None,
     home_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Turnkey bootstrap: init workspace, auto-configure reviewers, skills, hooks & MCP."""
-    from labloop.installer import setup_agent_sessions
-    from labloop.paper_review import discover_paper_artifacts
+    from labkiln.installer import setup_agent_sessions
+    from labkiln.paper_review import discover_paper_artifacts
 
     ws_root = root.resolve()
     paths = WorkspacePaths(ws_root)
@@ -518,7 +518,7 @@ def bootstrap_workspace(
         with_hooks=with_hooks,
         with_commands=with_commands,
         with_mcp=with_mcp,
-        labloop_cmd=labloop_cmd,
+        labkiln_cmd=labkiln_cmd,
         home_dir=home_dir,
     )
 
@@ -610,8 +610,8 @@ STOP_TERMINAL_ACTIONS: frozenset[str] = frozenset(
     {"ASYNC_RUNNING", "AWAITING_HARDWARE", "SYNTHESIZE_REPORT", "HARD_STOP"}
 )
 
-_LABLOOP_GATE_CMD_RE = re.compile(
-    r"\b(?:labloop|python(?:\d+(?:\.\d+)?)?\s+-m\s+labloop)\s+(?:run|safety-approve)\b",
+_LABKILN_GATE_CMD_RE = re.compile(
+    r"\b(?:labkiln|python(?:\d+(?:\.\d+)?)?\s+-m\s+labkiln)\s+(?:run|safety-approve)\b",
     flags=re.IGNORECASE,
 )
 
@@ -686,7 +686,7 @@ def _dedupe(items: list[str]) -> list[str]:
 def build_session_context(root: Path, *, flush: bool = False) -> SessionContext:
     paths = WorkspacePaths(root.resolve())
     if not paths.config_file.exists():
-        raise FileNotFoundError(f"No labloop.yaml found at {paths.root}. Run `labloop init` first.")
+        raise FileNotFoundError(f"No labkiln.yaml found at {paths.root}. Run `labkiln init` first.")
 
     config = load_config(paths)
     ps = load_problem_state(paths)
@@ -811,7 +811,7 @@ def render_session_context_markdown(
             else "- **Advisor Brief:** _None recorded yet._\n"
         )
         return (
-            "# LabLoop Fork-and-Flush Fresh Session Brief\n\n"
+            "# LabKiln Fork-and-Flush Fresh Session Brief\n\n"
             "Start from files only (zero prior inner-loop chat history). "
             "Use a **50% random + 50% guided** split for parallel probe branches.\n\n"
             f"- **Project:** `{ctx.project_name}` | **Domains:** `{', '.join(ctx.domains)}`\n"
@@ -831,7 +831,7 @@ def render_session_context_markdown(
     skills_str = ", ".join(ctx.recommended_skills)
     if compact:
         lines = [
-            f"LabLoop workspace `{ctx.project_name}` active "
+            f"LabKiln workspace `{ctx.project_name}` active "
             f"(mode={ctx.autonomy_mode}, domains={','.join(ctx.domains)}).",
             f"Next action: `{ctx.next_action.action}` — {ctx.next_action.reason}",
             f"Activate skills: {skills_str}.",
@@ -872,7 +872,7 @@ def render_session_context_markdown(
         else ""
     )
     return (
-        f"# LabLoop Session Context: {ctx.project_name}\n\n"
+        f"# LabKiln Session Context: {ctx.project_name}\n\n"
         f"- **Root:** `{ctx.workspace_root}`\n"
         f"- **Mode:** `{ctx.autonomy_mode}` | **Domains:** `{', '.join(ctx.domains)}`\n"
         f"- **Budget:** `{ctx.gpu_hours_used:.2f}/{ctx.gpu_hours_budget:.2f}` GPU-h | "
@@ -900,11 +900,11 @@ def build_launch_spec(
     norm = target.strip().lower()
     root_str = str(workspace_root.resolve())
     default_prompt = (
-        "Run `labloop session context --flush` and execute a fresh Fork-and-Flush cycle "
+        "Run `labkiln session context --flush` and execute a fresh Fork-and-Flush cycle "
         "starting from the files only (50% random + 50% guided)."
         if flush
-        else "Run `labloop doctor` and `labloop next --json`, then execute the returned "
-        "action using the matching LabLoop skills."
+        else "Run `labkiln doctor` and `labkiln next --json`, then execute the returned "
+        "action using the matching LabKiln skills."
     )
     effective_prompt = prompt.strip() if prompt and prompt.strip() else default_prompt
     escaped = effective_prompt.replace('"', '\\"')
@@ -922,8 +922,8 @@ def build_launch_spec(
                 "command": REVIEWER_COMMAND_TEMPLATES["codex"],
             },
             "notes": [
-                "Use `/labloop-tick`, `/labloop-status`, `/labloop-drop`, `/labloop-review`, "
-                "`/labloop-pivot`, or `/labloop-paper` inside Claude Code.",
+                "Use `/labkiln-tick`, `/labkiln-status`, `/labkiln-drop`, `/labkiln-review`, "
+                "`/labkiln-pivot`, or `/labkiln-paper` inside Claude Code.",
                 "Use `/loop` only to wake external waits (`ASYNC_RUNNING`), never to wrap "
                 "verdict-bearing review skills.",
             ],
@@ -942,7 +942,7 @@ def build_launch_spec(
             },
             "notes": [
                 "Codex loads skills from `.agents/skills/` and operating rules from `AGENTS.md`.",
-                "Custom prompts are installed under `.codex/prompts/labloop-*.md`.",
+                "Custom prompts are installed under `.codex/prompts/labkiln-*.md`.",
             ],
         }
     if norm == "antigravity":
@@ -959,8 +959,8 @@ def build_launch_spec(
             },
             "notes": [
                 "Antigravity discovers workspace skills from `.agents/skills/` or plugins from "
-                "`.agents/plugins/labloop/` (with root `hooks.json`).",
-                "Use `labloop session setup --targets antigravity --with-hooks` to inject live "
+                "`.agents/plugins/labkiln/` (with root `hooks.json`).",
+                "Use `labkiln session setup --targets antigravity --with-hooks` to inject live "
                 "session context and hardware safety guards.",
             ],
         }
@@ -1002,7 +1002,7 @@ def _is_raw_unwrapped_hardware_cmd(cmd: str) -> bool:
         return False
     if not is_hardware_command(cmd, hardware_flag=False):
         return False
-    return _LABLOOP_GATE_CMD_RE.search(cmd) is None
+    return _LABKILN_GATE_CMD_RE.search(cmd) is None
 
 
 def handle_hook_event(event: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -1034,9 +1034,9 @@ def handle_hook_event(event: str, payload: dict[str, Any]) -> dict[str, Any]:
         cmd = _extract_shell_command(payload, host)
         if _is_raw_unwrapped_hardware_cmd(cmd):
             reason = (
-                "Blocked raw hardware/ROS 2 command by LabLoop safety hook. Route physical robot "
-                "commands through `labloop run` after sim validation, `safety_limits.yaml`, and "
-                "human-signed `labloop safety-approve`."
+                "Blocked raw hardware/ROS 2 command by LabKiln safety hook. Route physical robot "
+                "commands through `labkiln run` after sim validation, `safety_limits.yaml`, and "
+                "human-signed `labkiln safety-approve`."
             )
             if host == "antigravity":
                 return {"decision": "deny", "reason": reason}
@@ -1076,8 +1076,8 @@ def handle_hook_event(event: str, payload: dict[str, Any]) -> dict[str, Any]:
             return {}
 
         reason = (
-            f"LabLoop AUTO mode active: next action is {next_act.action} ({next_act.reason}). "
-            "Run `labloop next --json` and continue until a terminal or human gate."
+            f"LabKiln AUTO mode active: next action is {next_act.action} ({next_act.reason}). "
+            "Run `labkiln next --json` and continue until a terminal or human gate."
         )
         if host == "antigravity":
             return {"decision": "continue", "reason": reason}
@@ -1093,23 +1093,23 @@ def inspect_session_readiness(root: Path) -> dict[str, Any]:
     codex_mcp_ok = False
     if codex_toml.is_file():
         try:
-            codex_mcp_ok = "mcp_servers.labloop" in codex_toml.read_text(encoding="utf-8")
+            codex_mcp_ok = "mcp_servers.labkiln" in codex_toml.read_text(encoding="utf-8")
         except OSError:
             codex_mcp_ok = False
     artifacts = {
         "agents_skills": (dest / ".agents" / "skills").is_dir(),
         "agents_hooks": (dest / ".agents" / "hooks.json").exists(),
-        "antigravity_plugin": (dest / ".agents" / "plugins" / "labloop" / "plugin.json").exists(),
+        "antigravity_plugin": (dest / ".agents" / "plugins" / "labkiln" / "plugin.json").exists(),
         "antigravity_mcp": (
             (dest / ".agents" / "mcp_config.json").exists()
-            or (dest / ".agents" / "plugins" / "labloop" / "mcp_config.json").exists()
+            or (dest / ".agents" / "plugins" / "labkiln" / "mcp_config.json").exists()
         ),
         "claude_skills": (dest / ".claude" / "skills").is_dir(),
         "claude_commands": (dest / ".claude" / "commands").is_dir(),
         "claude_settings": (dest / ".claude" / "settings.json").exists(),
         "claude_mcp": (
             (dest / ".mcp.json").exists()
-            or (dest / ".claude" / "plugins" / "labloop" / ".mcp.json").exists()
+            or (dest / ".claude" / "plugins" / "labkiln" / ".mcp.json").exists()
         ),
         "codex_prompts": (dest / ".codex" / "prompts").is_dir(),
         "codex_mcp": codex_mcp_ok,

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from labloop.ideas import normalize_signature
-from labloop.models import (
+from labkiln.ideas import normalize_signature
+from labkiln.models import (
     FailureCategory,
     GateResult,
     HypothesisStatus,
@@ -13,7 +13,7 @@ from labloop.models import (
     ResearchTree,
     utc_now,
 )
-from labloop.state import WorkspacePaths, lesson_decay_weight, total_gpu_hours_used
+from labkiln.state import WorkspacePaths, lesson_decay_weight, total_gpu_hours_used
 
 
 def evaluate_gate(

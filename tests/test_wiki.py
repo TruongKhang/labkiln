@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from labloop.cli import app
-from labloop.models import Bottleneck, FailureCategory, LessonEntry
-from labloop.state import (
+from labkiln.cli import app
+from labkiln.models import Bottleneck, FailureCategory, LessonEntry
+from labkiln.state import (
     append_lesson,
     init_workspace,
     load_problem_state,
@@ -18,8 +18,8 @@ from labloop.state import (
     save_problem_state,
     save_tree,
 )
-from labloop.tree import add_baseline
-from labloop.wiki import (
+from labkiln.tree import add_baseline
+from labkiln.wiki import (
     add_wiki_edge,
     check_paper_duplicate,
     ingest_paper,

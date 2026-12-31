@@ -1,6 +1,6 @@
 # Upstream Skill & Reference Attribution (`UPSTREAM.md`)
 
-Pinned MIT / Apache-2.0 upstream sources vendored and combined into `labloop`.
+Pinned MIT / Apache-2.0 upstream sources vendored and combined into `labkiln`.
 Total vendored reference/script files: **120**.
 
 | Key | Repository | License | Pinned Commit SHA |

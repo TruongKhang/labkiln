@@ -9,9 +9,9 @@ from typing import Any
 
 import yaml
 
-from labloop.ideas import rerank_idea_pool
-from labloop.models import FailureCategory, utc_now
-from labloop.state import (
+from labkiln.ideas import rerank_idea_pool
+from labkiln.models import FailureCategory, utc_now
+from labkiln.state import (
     WorkspacePaths,
     atomic_write_text,
     load_config,
@@ -20,7 +20,7 @@ from labloop.state import (
     load_problem_state,
     load_tree,
 )
-from labloop.tree import best_verified_node
+from labkiln.tree import best_verified_node
 
 ALLOWED_EDGE_RELATIONS = (
     "addresses_gap",

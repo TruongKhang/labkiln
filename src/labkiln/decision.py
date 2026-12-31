@@ -7,8 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
-from labloop.ideas import eliminate_idea, rerank_idea_pool
-from labloop.models import (
+from labkiln.ideas import eliminate_idea, rerank_idea_pool
+from labkiln.models import (
     AutonomyMode,
     BeliefUpdate,
     DecisionAction,
@@ -27,10 +27,10 @@ from labloop.models import (
     SentinelStatus,
     utc_now,
 )
-from labloop.runners.base import JobState, list_job_records, save_job_record
-from labloop.runners.local import abort_local
-from labloop.runners.ssh import abort_ssh
-from labloop.state import (
+from labkiln.runners.base import JobState, list_job_records, save_job_record
+from labkiln.runners.local import abort_local
+from labkiln.runners.ssh import abort_ssh
+from labkiln.state import (
     WorkspacePaths,
     append_ledger_entry,
     append_lesson,
@@ -51,8 +51,8 @@ from labloop.state import (
     snapshot_artifacts,
     total_gpu_hours_used,
 )
-from labloop.tree import best_verified_node, compute_pareto_frontier, goal_reached, metric_improved
-from labloop.wiki import refresh_query_pack
+from labkiln.tree import best_verified_node, compute_pareto_frontier, goal_reached, metric_improved
+from labkiln.wiki import refresh_query_pack
 
 
 def generate_advisor_brief(
@@ -154,7 +154,7 @@ def generate_hardware_readiness_packet(
         "Inspect `safety_limits.yaml`, verify physical E-stop reach and clear workspace, "
         "then run:\n\n"
         "```powershell\n"
-        f"labloop safety-approve {hyp_id} <hw_run_id> --sim-dry-run-id {run_id or '<sim_run_id>'} "
+        f"labkiln safety-approve {hyp_id} <hw_run_id> --sim-dry-run-id {run_id or '<sim_run_id>'} "
         "--approved-by <your-name>\n"
         "```\n"
     )
@@ -829,7 +829,7 @@ def compute_next_action(paths: WorkspacePaths) -> NextActionResult:
     if not base_id or base_id not in tree.nodes:
         return NextActionResult(
             action="NEEDS_BASELINE",
-            reason="No empirical baseline H000 anchored yet. Run `labloop hyp baseline`.",
+            reason="No empirical baseline H000 anchored yet. Run `labkiln hyp baseline`.",
         )
     base_node = tree.nodes[base_id]
     if base_node.tier_completed < 0:
@@ -897,13 +897,13 @@ def compute_next_action(paths: WorkspacePaths) -> NextActionResult:
             return NextActionResult(
                 action="NEEDS_PLAN",
                 hypothesis_id=active.id,
-                reason=f"Hypothesis {active.id} proposed; write protocol.md and run labloop gate.",
+                reason=f"Hypothesis {active.id} proposed; write protocol.md and run labkiln gate.",
             )
         return NextActionResult(
             action="OUTER_REVIEW",
             hypothesis_id=active.id,
             run_id=active.latest_run_id,
-            reason=f"Run cross-model review and `labloop decide {active.id}`.",
+            reason=f"Run cross-model review and `labkiln decide {active.id}`.",
         )
 
     # 7. Idea Pool routing
@@ -924,5 +924,5 @@ def compute_next_action(paths: WorkspacePaths) -> NextActionResult:
         )
     return NextActionResult(
         action="NEEDS_PLAN",
-        reason="Candidate ideas are ranked; promote top idea with `labloop idea promote`.",
+        reason="Candidate ideas are ranked; promote top idea with `labkiln idea promote`.",
     )

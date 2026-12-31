@@ -9,15 +9,15 @@ import subprocess
 import time
 from pathlib import Path
 
-from labloop.models import ProjectConfig, utc_now
-from labloop.runners.base import (
+from labkiln.models import ProjectConfig, utc_now
+from labkiln.runners.base import (
     JobRecord,
     JobState,
     RunSpec,
     save_job_record,
     tier_timeout_sec,
 )
-from labloop.state import WorkspacePaths
+from labkiln.state import WorkspacePaths
 
 
 def query_nvidia_smi_vram_mb() -> float | None:
@@ -88,10 +88,10 @@ def run_local(
     env = os.environ.copy()
     env.update(
         {
-            "LABLOOP_RUN_DIR": str(run_dir),
-            "LABLOOP_RUN_ID": spec.run_id,
-            "LABLOOP_HYP_ID": spec.hypothesis_id,
-            "LABLOOP_TIER": str(spec.tier),
+            "LABKILN_RUN_DIR": str(run_dir),
+            "LABKILN_RUN_ID": spec.run_id,
+            "LABKILN_HYP_ID": spec.hypothesis_id,
+            "LABKILN_TIER": str(spec.tier),
         }
     )
     env.update(spec.extra_env)
@@ -174,7 +174,7 @@ def abort_local(paths: WorkspacePaths, job: JobRecord) -> JobRecord:
     job.exit_code = -15
     job.finished_at = utc_now()
     job.duration_sec = round((job.finished_at - job.started_at).total_seconds(), 3)
-    job.error_message = "Aborted via labloop abort."
+    job.error_message = "Aborted via labkiln abort."
     save_job_record(paths, job)
     return job
 

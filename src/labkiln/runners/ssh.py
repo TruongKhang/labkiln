@@ -10,9 +10,9 @@ import subprocess
 import tarfile
 from pathlib import Path
 
-from labloop.models import ComputeTarget, ProjectConfig, utc_now
-from labloop.runners.base import JobRecord, JobState, RunSpec, save_job_record
-from labloop.state import WorkspacePaths
+from labkiln.models import ComputeTarget, ProjectConfig, utc_now
+from labkiln.runners.base import JobRecord, JobState, RunSpec, save_job_record
+from labkiln.state import WorkspacePaths
 
 
 def choose_sync_mode(target: ComputeTarget) -> str:
@@ -131,10 +131,10 @@ def run_ssh(
 
     env_exports = " ".join(
         [
-            f"LABLOOP_RUN_DIR={shlex.quote(remote_run_root)}",
-            f"LABLOOP_RUN_ID={shlex.quote(spec.run_id)}",
-            f"LABLOOP_HYP_ID={shlex.quote(spec.hypothesis_id)}",
-            f"LABLOOP_TIER={shlex.quote(str(spec.tier))}",
+            f"LABKILN_RUN_DIR={shlex.quote(remote_run_root)}",
+            f"LABKILN_RUN_ID={shlex.quote(spec.run_id)}",
+            f"LABKILN_HYP_ID={shlex.quote(spec.hypothesis_id)}",
+            f"LABKILN_TIER={shlex.quote(str(spec.tier))}",
             *[f"{k}={shlex.quote(v)}" for k, v in spec.extra_env.items()],
         ]
     )
@@ -244,7 +244,7 @@ def abort_ssh(paths: WorkspacePaths, job: JobRecord, target: ComputeTarget) -> J
     job.exit_code = -15
     job.finished_at = utc_now()
     job.duration_sec = round((job.finished_at - job.started_at).total_seconds(), 3)
-    job.error_message = "Aborted via labloop abort (remote PGID)."
+    job.error_message = "Aborted via labkiln abort (remote PGID)."
     save_job_record(paths, job)
     return job
 

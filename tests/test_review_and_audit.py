@@ -8,11 +8,11 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from labloop.audit import audit_markdown_claims
-from labloop.cli import app
-from labloop.models import MetricsPayload, ReviewVerdict, SentinelReport, SentinelStatus
-from labloop.review import run_review
-from labloop.state import (
+from labkiln.audit import audit_markdown_claims
+from labkiln.cli import app
+from labkiln.models import MetricsPayload, ReviewVerdict, SentinelReport, SentinelStatus
+from labkiln.review import run_review
+from labkiln.state import (
     atomic_write_json,
     init_workspace,
     load_config,
@@ -22,7 +22,7 @@ from labloop.state import (
     save_sentinel_report,
     save_tree,
 )
-from labloop.tree import add_baseline, add_hypothesis
+from labkiln.tree import add_baseline, add_hypothesis
 
 
 def test_review_packet_and_cli_mock(tmp_path: Path) -> None:

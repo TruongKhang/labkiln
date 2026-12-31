@@ -8,10 +8,10 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from labloop.cli import app
-from labloop.installer import install_skills, setup_agent_sessions
-from labloop.models import AutonomyMode, Bottleneck, DomainType, HypothesisStatus
-from labloop.session import (
+from labkiln.cli import app
+from labkiln.installer import install_skills, setup_agent_sessions
+from labkiln.models import AutonomyMode, Bottleneck, DomainType, HypothesisStatus
+from labkiln.session import (
     CORE_RESEARCH_SKILLS,
     PUBLICATION_SKILLS,
     build_launch_spec,
@@ -21,7 +21,7 @@ from labloop.session import (
     resolve_domain_skills,
     resolve_skills_for_profile,
 )
-from labloop.state import (
+from labkiln.state import (
     atomic_write_text,
     init_workspace,
     load_problem_state,
@@ -29,7 +29,7 @@ from labloop.state import (
     save_problem_state,
     save_tree,
 )
-from labloop.tree import add_baseline
+from labkiln.tree import add_baseline
 
 runner = CliRunner()
 
@@ -154,8 +154,8 @@ def test_hooks_session_start_pre_tool_and_stop(tmp_path: Path) -> None:
         == "deny"
     )
 
-    # Allows labloop-wrapped commands and safe commands
-    wrapped = 'labloop run H001 --tier 0 --hardware --cmd "ros2 launch my_robot bringup.launch.py"'
+    # Allows labkiln-wrapped commands and safe commands
+    wrapped = 'labkiln run H001 --tier 0 --hardware --cmd "ros2 launch my_robot bringup.launch.py"'
     assert (
         handle_hook_event(
             "antigravity-pre-tool", {"toolCall": {"args": {"CommandLine": wrapped}}}
@@ -247,7 +247,7 @@ def test_setup_agent_sessions_workspace_idempotent_and_preserves_user_config(
             profile="workspace",
             with_hooks=True,
             with_commands=True,
-            labloop_cmd="uv run labloop",
+            labkiln_cmd="uv run labkiln",
         )
         assert len(summary["installed_skills"]["antigravity"]) == 17
         assert len(summary["installed_skills"]["claude"]) == 17
@@ -255,11 +255,11 @@ def test_setup_agent_sessions_workspace_idempotent_and_preserves_user_config(
     # Check Antigravity hooks preserved custom hook and used camelCase
     ag_data = json.loads(ag_hooks.read_text(encoding="utf-8"))
     assert "my-custom-hook" in ag_data
-    assert "labloop-session-start" in ag_data
-    assert "labloop-hardware-safety" in ag_data
-    assert "labloop-autonomy-stop" in ag_data
+    assert "labkiln-session-start" in ag_data
+    assert "labkiln-hardware-safety" in ag_data
+    assert "labkiln-autonomy-stop" in ag_data
 
-    # Check Claude settings preserved user setting/hook and did NOT duplicate LabLoop hooks
+    # Check Claude settings preserved user setting/hook and did NOT duplicate LabKiln hooks
     cc_data = json.loads(claude_settings.read_text(encoding="utf-8"))
     assert cc_data["theme"] == "dark"
     assert len(cc_data["hooks"]["PreToolUse"]) == 2
@@ -267,12 +267,12 @@ def test_setup_agent_sessions_workspace_idempotent_and_preserves_user_config(
     assert len(cc_data["hooks"]["Stop"]) == 1
 
     # Commands and prompts generated
-    assert (tmp_path / ".claude" / "commands" / "labloop-tick.md").exists()
-    assert (tmp_path / ".claude" / "commands" / "labloop-paper.md").exists()
-    assert (tmp_path / ".claude" / "commands" / "labloop-polish.md").exists()
-    assert (tmp_path / ".codex" / "prompts" / "labloop-tick.md").exists()
-    assert (tmp_path / ".codex" / "prompts" / "labloop-pivot.md").exists()
-    assert (tmp_path / ".codex" / "prompts" / "labloop-polish.md").exists()
+    assert (tmp_path / ".claude" / "commands" / "labkiln-tick.md").exists()
+    assert (tmp_path / ".claude" / "commands" / "labkiln-paper.md").exists()
+    assert (tmp_path / ".claude" / "commands" / "labkiln-polish.md").exists()
+    assert (tmp_path / ".codex" / "prompts" / "labkiln-tick.md").exists()
+    assert (tmp_path / ".codex" / "prompts" / "labkiln-pivot.md").exists()
+    assert (tmp_path / ".codex" / "prompts" / "labkiln-polish.md").exists()
 
 
 def test_setup_agent_sessions_plugin_and_global_scope(tmp_path: Path) -> None:
@@ -289,15 +289,15 @@ def test_setup_agent_sessions_plugin_and_global_scope(tmp_path: Path) -> None:
         profile="core",
     )
     assert len(res_plugin["installed_skills"]["antigravity"]) == 15
-    assert (ws / ".agents" / "plugins" / "labloop" / "plugin.json").exists()
-    assert (ws / ".agents" / "plugins" / "labloop" / "hooks.json").exists()
-    assert (ws / ".agents" / "plugins" / "labloop" / "rules" / "AGENTS.md").exists()
+    assert (ws / ".agents" / "plugins" / "labkiln" / "plugin.json").exists()
+    assert (ws / ".agents" / "plugins" / "labkiln" / "hooks.json").exists()
+    assert (ws / ".agents" / "plugins" / "labkiln" / "rules" / "AGENTS.md").exists()
     assert (
-        ws / ".agents" / "plugins" / "labloop" / "skills" / "paper-writing" / "SKILL.md"
+        ws / ".agents" / "plugins" / "labkiln" / "skills" / "paper-writing" / "SKILL.md"
     ).exists()
-    assert (ws / ".claude" / "plugins" / "labloop" / ".claude-plugin" / "plugin.json").exists()
-    assert (ws / ".claude" / "plugins" / "labloop" / "hooks" / "hooks.json").exists()
-    assert (ws / ".claude" / "plugins" / "labloop" / "commands" / "labloop-tick.md").exists()
+    assert (ws / ".claude" / "plugins" / "labkiln" / ".claude-plugin" / "plugin.json").exists()
+    assert (ws / ".claude" / "plugins" / "labkiln" / "hooks" / "hooks.json").exists()
+    assert (ws / ".claude" / "plugins" / "labkiln" / "commands" / "labkiln-tick.md").exists()
 
     # Global scope install (isolated fake home)
     installed = install_skills(
