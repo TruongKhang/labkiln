@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from labloop.models import (
+from labkiln.models import (
     DomainType,
     MetricsPayload,
     ProjectConfig,

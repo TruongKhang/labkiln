@@ -18,7 +18,7 @@ Combines ARIS `idea-discovery`, `idea-discovery-robot`, and `idea-creator`, Auto
 1. Verify `H000` baseline exists (or record why this is a pure conceptual exploration).
 2. Read `problem_state.yaml`, `wiki/gap_map.md`, `wiki/query_pack.md`, and `wiki/lessons.yaml`
    (focus strictly on `failure_category: scientific_falsification`).
-3. If pivoting, start from `.labloop/advisor/<hyp>_pivot_brief.md` in a **fresh context**.
+3. If pivoting, start from `.labkiln/advisor/<hyp>_pivot_brief.md` in a **fresh context**.
 
 ## Procedure
 
@@ -31,7 +31,7 @@ Combines ARIS `idea-discovery`, `idea-discovery-robot`, and `idea-creator`, Auto
 2. **Dual-Model Independent Brainstorm (8–12 ideas):**
    - Generate candidate ideas independently from the primary agent and (when configured) a second
      model family before merging to avoid single-model mode collapse.
-   - Ask the second model through the `labloop_run_fresh_agent` MCP tool. Without it, run its CLI from
+   - Ask the second model through the `labkiln_run_fresh_agent` MCP tool. Without it, run its CLI from
      the workspace and read the answer from stdout:
      `codex exec --skip-git-repo-check - < prompt.md > answer.md`. Do not use Codex's `-o <file>`: it
      fails with `Not a directory` when a folder in the path is a symlink.
@@ -42,7 +42,7 @@ Combines ARIS `idea-discovery`, `idea-discovery-robot`, and `idea-creator`, Auto
    - Explicit **Falsification Criterion**: what cheap Rung-0A/0B probe result refutes this idea?
 4. **Register into `idea_pool.json`:**
    ```bash
-   labloop idea propose \
+   labkiln idea propose \
      --title "<concise title>" \
      --signature "<normalized_mechanism_key>" \
      --bottleneck B1 \
@@ -51,12 +51,12 @@ Combines ARIS `idea-discovery`, `idea-discovery-robot`, and `idea-creator`, Auto
      --gpu-hours 1.0 --predicted-gain 0.05
    ```
 5. **Hand off to `novelty-and-rank`** before planning or running full experiments. Never delete
-   rejected ideas—mark them with `labloop idea eliminate <id> --reason "..."`.
+   rejected ideas—mark them with `labkiln idea eliminate <id> --reason "..."`.
 
 ## Parallel Brainstorm Fan-Out & Backtracking Entry
 
-- **Dual-Model / Multi-Persona Fan-Out:** Spawn parallel ideation workers (e.g., Exploitation targeting `B1` vs. Exploration across cross-domain mechanisms) reading `problem_state.yaml`, `wiki/query_pack.md`, and `wiki/lessons.yaml` (read-only) and writing candidate drafts to disjoint `.labloop/scratch/ideas_<worker>.json` files.
-- **Single-Writer Coordinator Sync:** Only the Coordinator deduplicates and registers accepted candidates into `idea_pool.json` and `wiki/ideas/` via sequential `labloop idea propose` calls.
-- **Backtracking on Empty Pool:** Whenever an early drop (`labloop idea eliminate` or `labloop hyp drop`) leaves `idea_pool.json` without viable candidates, `labloop next --json` emits `NEEDS_IDEATION` to re-enter this skill.
+- **Dual-Model / Multi-Persona Fan-Out:** Spawn parallel ideation workers (e.g., Exploitation targeting `B1` vs. Exploration across cross-domain mechanisms) reading `problem_state.yaml`, `wiki/query_pack.md`, and `wiki/lessons.yaml` (read-only) and writing candidate drafts to disjoint `.labkiln/scratch/ideas_<worker>.json` files.
+- **Single-Writer Coordinator Sync:** Only the Coordinator deduplicates and registers accepted candidates into `idea_pool.json` and `wiki/ideas/` via sequential `labkiln idea propose` calls.
+- **Backtracking on Empty Pool:** Whenever an early drop (`labkiln idea eliminate` or `labkiln hyp drop`) leaves `idea_pool.json` without viable candidates, `labkiln next --json` emits `NEEDS_IDEATION` to re-enter this skill.
 
-See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for ideation and backtracking flow details.
+See `docs/WORKFLOW_GUIDE.md` in the `labkiln` harness repository for ideation and backtracking flow details.

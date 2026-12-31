@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from labloop.models import MetricsPayload, ProjectConfig, SentinelFinding, SentinelSeverity
+from labkiln.models import MetricsPayload, ProjectConfig, SentinelFinding, SentinelSeverity
 
 
 def check_vision(metrics: MetricsPayload, config: ProjectConfig) -> list[SentinelFinding]:

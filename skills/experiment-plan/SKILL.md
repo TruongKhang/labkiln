@@ -4,7 +4,7 @@ description: >-
   Turns a promoted hypothesis (H###) into a reproducible, iso-compute controlled experiment
   protocol (experiments/H###/protocol.md) with explicit dev vs held-out trial contracts, Rung-0A/0B
   sanity probes, ablation matrix, Pareto metrics, and JANUS gate approval. Use this skill after
-  labloop idea promote or when preparing a Tier-1/Tier-2 evaluation plan.
+  labkiln idea promote or when preparing a Tier-1/Tier-2 evaluation plan.
 ---
 
 # Experiment Plan & Task Contracts
@@ -21,7 +21,7 @@ Combines ARIS `experiment-plan` / `ablation-planner` / `research-refine`, AutoSc
 
 ## Procedure
 
-1. **Create & Isolate Git Branch:** Switch to `labloop/hyp-<id>` branched from the verified anchor
+1. **Create & Isolate Git Branch:** Switch to `labkiln/hyp-<id>` branched from the verified anchor
    (`H000` or best validated node).
 2. **Write `experiments/<H###>/protocol.md`:**
    - **Hypothesis & Falsification Criterion** (copied verbatim from `idea_pool.json`).
@@ -40,13 +40,13 @@ Combines ARIS `experiment-plan` / `ablation-planner` / `research-refine`, AutoSc
        reviewer-perspective ablations, plus Sim Robustness Sweep if `hardware: true`.
 3. **Run JANUS Pre-Execution Gate:**
    ```bash
-   labloop gate H001 --tier 0
+   labkiln gate H001 --tier 0
    ```
    Do not launch GPU runs if `gate` exits non-zero (budget, scientific banlist, or missing Tier-0).
 
 ## Parallel Pilots & Pre-Coding Duplicate Early Drop
 
-- **Parallel Disjoint Worktrees:** When running Top-K pilots (`labloop idea promote --top-k 2`) or `50% random + 50% guided` Fork-and-Flush probes, give each hypothesis its own `git worktree add` checkout on its `labloop/hyp-<id>` branch (`experiments/<H###>/protocol.md` is disjoint per hypothesis). Never share a single working tree across active branches, and let the Coordinator serialize `labloop gate` and `research_tree.json` writes.
-- **Pre-Coding Prior-Art Early Drop:** Before committing heavy implementation time, re-verify that no existing paper/repo already implements the exact mechanism. If a duplicate is found, ingest it (`labloop wiki ingest-paper ...`), drop immediately via `labloop hyp drop <H###> --reason-type duplicate_prior_work --prior-work "<paper>"`, and run `labloop next --json` to backtrack cleanly.
+- **Parallel Disjoint Worktrees:** When running Top-K pilots (`labkiln idea promote --top-k 2`) or `50% random + 50% guided` Fork-and-Flush probes, give each hypothesis its own `git worktree add` checkout on its `labkiln/hyp-<id>` branch (`experiments/<H###>/protocol.md` is disjoint per hypothesis). Never share a single working tree across active branches, and let the Coordinator serialize `labkiln gate` and `research_tree.json` writes.
+- **Pre-Coding Prior-Art Early Drop:** Before committing heavy implementation time, re-verify that no existing paper/repo already implements the exact mechanism. If a duplicate is found, ingest it (`labkiln wiki ingest-paper ...`), drop immediately via `labkiln hyp drop <H###> --reason-type duplicate_prior_work --prior-work "<paper>"`, and run `labkiln next --json` to backtrack cleanly.
 
-See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for full planning and gate workflows.
+See `docs/WORKFLOW_GUIDE.md` in the `labkiln` harness repository for full planning and gate workflows.

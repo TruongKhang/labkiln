@@ -1,4 +1,4 @@
-# Contributing to `labloop`
+# Contributing to `labkiln`
 
 All changes to `main`—features, bug fixes, docs, and maintenance—follow a strict branch → review → PR → CI/regression → squash-and-merge workflow.
 
@@ -64,7 +64,7 @@ Fix any failures on the same branch and push until every required check is green
 
 ## 5. Squash-and-Merge & Delete Feature Branch
 
-`labloop` enforces **squash-and-merge only** and automatic remote branch deletion on merge:
+`labkiln` enforces **squash-and-merge only** and automatic remote branch deletion on merge:
 
 ```bash
 gh pr merge <pr-number> --squash --delete-branch

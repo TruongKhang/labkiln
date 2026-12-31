@@ -13,20 +13,20 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from labloop import __version__
-from labloop.cli import app
-from labloop.installer import SESSION_COMMANDS, register_mcp_configs, setup_agent_sessions
-from labloop.mcp_server import handle_jsonrpc_message, serve_mcp_stdio
-from labloop.models import PaperReviewerEntry
-from labloop.paper_review import run_automated_paper_loop
-from labloop.session import (
+from labkiln import __version__
+from labkiln.cli import app
+from labkiln.installer import SESSION_COMMANDS, register_mcp_configs, setup_agent_sessions
+from labkiln.mcp_server import handle_jsonrpc_message, serve_mcp_stdio
+from labkiln.models import PaperReviewerEntry
+from labkiln.paper_review import run_automated_paper_loop
+from labkiln.session import (
     bootstrap_workspace,
     build_cross_model_reviewer_config,
     build_interactive_launch_argv,
     build_launch_spec,
     run_fresh_agent_prompt,
 )
-from labloop.state import init_workspace, load_config, save_config
+from labkiln.state import init_workspace, load_config, save_config
 
 runner = CliRunner()
 
@@ -81,23 +81,23 @@ def test_register_mcp_configs_workspace_global_plugin_and_toml_idempotency(
             ws,
             targets=["claude", "antigravity", "codex"],
             scope="workspace",
-            labloop_cmd="uv run labloop",
+            labkiln_cmd="uv run labkiln",
             home_dir=home,
         )
 
     cc_mcp = json.loads((ws / ".mcp.json").read_text(encoding="utf-8"))
-    assert cc_mcp["mcpServers"]["labloop"] == {"command": "uv", "args": ["run", "labloop", "mcp"]}
+    assert cc_mcp["mcpServers"]["labkiln"] == {"command": "uv", "args": ["run", "labkiln", "mcp"]}
 
     ag_mcp = json.loads((ws / ".agents" / "mcp_config.json").read_text(encoding="utf-8"))
-    assert ag_mcp["mcpServers"]["labloop"] == {"command": "uv", "args": ["run", "labloop", "mcp"]}
+    assert ag_mcp["mcpServers"]["labkiln"] == {"command": "uv", "args": ["run", "labkiln", "mcp"]}
 
     toml_text = codex_toml.read_text(encoding="utf-8")
-    assert toml_text.count("[mcp_servers.labloop]") == 1
+    assert toml_text.count("[mcp_servers.labkiln]") == 1
     parsed = tomllib.loads(toml_text)
     assert parsed["model"] == "o3"
-    assert parsed["mcp_servers"]["labloop"] == {
+    assert parsed["mcp_servers"]["labkiln"] == {
         "command": "uv",
-        "args": ["run", "labloop", "mcp"],
+        "args": ["run", "labkiln", "mcp"],
     }
 
     # Global scope writes user-level configs
@@ -105,20 +105,20 @@ def test_register_mcp_configs_workspace_global_plugin_and_toml_idempotency(
         ws,
         targets=["claude", "antigravity", "codex"],
         scope="global",
-        labloop_cmd="labloop",
+        labkiln_cmd="labkiln",
         home_dir=home,
     )
-    assert json.loads((home / ".claude.json").read_text(encoding="utf-8"))["mcpServers"]["labloop"]
+    assert json.loads((home / ".claude.json").read_text(encoding="utf-8"))["mcpServers"]["labkiln"]
     assert json.loads(
         (home / ".gemini" / "config" / "mcp_config.json").read_text(encoding="utf-8")
-    )["mcpServers"]["labloop"]
-    assert "mcp_servers.labloop" in (home / ".codex" / "config.toml").read_text(encoding="utf-8")
+    )["mcpServers"]["labkiln"]
+    assert "mcp_servers.labkiln" in (home / ".codex" / "config.toml").read_text(encoding="utf-8")
 
-    # Respect manually defined [mcp_servers.labloop] without markers
+    # Respect manually defined [mcp_servers.labkiln] without markers
     manual_ws = tmp_path / "manual"
     manual_toml = manual_ws / ".codex" / "config.toml"
     manual_toml.parent.mkdir(parents=True)
-    manual_content = '[mcp_servers.labloop]\ncommand = "/custom/labloop"\nargs = ["mcp"]\n'
+    manual_content = '[mcp_servers.labkiln]\ncommand = "/custom/labkiln"\nargs = ["mcp"]\n'
     manual_toml.write_text(manual_content, encoding="utf-8")
     register_mcp_configs(manual_ws, targets=["codex"], scope="workspace", home_dir=home)
     assert manual_toml.read_text(encoding="utf-8") == manual_content
@@ -133,9 +133,9 @@ def test_register_mcp_configs_workspace_global_plugin_and_toml_idempotency(
         with_mcp=True,
         profile="core",
     )
-    assert (plug_ws / ".agents" / "plugins" / "labloop" / "mcp_config.json").exists()
-    assert (plug_ws / ".claude" / "plugins" / "labloop" / ".mcp.json").exists()
-    assert (plug_ws / ".claude" / "plugins" / "labloop" / "commands" / "labloop.md").exists()
+    assert (plug_ws / ".agents" / "plugins" / "labkiln" / "mcp_config.json").exists()
+    assert (plug_ws / ".claude" / "plugins" / "labkiln" / ".mcp.json").exists()
+    assert (plug_ws / ".claude" / "plugins" / "labkiln" / "commands" / "labkiln.md").exists()
     assert len(res["installed_skills"]["claude"]) == 15
 
 
@@ -175,7 +175,7 @@ def test_bootstrap_setup_start_and_paper_cli(tmp_path: Path) -> None:
     assert (tmp_path / ".mcp.json").exists()
     assert (tmp_path / ".agents" / "mcp_config.json").exists()
     assert (tmp_path / ".codex" / "config.toml").exists()
-    assert (tmp_path / ".codex" / "prompts" / "labloop.md").exists()
+    assert (tmp_path / ".codex" / "prompts" / "labkiln.md").exists()
 
     # CLI: start --dry-run
     start_res = runner.invoke(
@@ -317,7 +317,7 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:
     init_resp = handle_jsonrpc_message(
         {"jsonrpc": "2.0", "id": 1, "method": "initialize"}, tmp_path
     )
-    assert init_resp is not None and init_resp["result"]["serverInfo"]["name"] == "labloop"
+    assert init_resp is not None and init_resp["result"]["serverInfo"]["name"] == "labkiln"
 
     tools_resp = handle_jsonrpc_message(
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, tmp_path
@@ -325,12 +325,12 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:
     assert tools_resp is not None
     tool_names = {t["name"] for t in tools_resp["result"]["tools"]}
     assert tool_names == {
-        "labloop_status",
-        "labloop_next",
-        "labloop_audit_paper",
-        "labloop_paper_review",
-        "labloop_check_whitelist",
-        "labloop_run_fresh_agent",
+        "labkiln_status",
+        "labkiln_next",
+        "labkiln_audit_paper",
+        "labkiln_paper_review",
+        "labkiln_check_whitelist",
+        "labkiln_run_fresh_agent",
     }
 
     # End-to-end stdio stream test
@@ -340,19 +340,19 @@ def test_mcp_server_jsonrpc_and_tools(tmp_path: Path) -> None:
             "jsonrpc": "2.0",
             "id": 2,
             "method": "tools/call",
-            "params": {"name": "labloop_status", "arguments": {}},
+            "params": {"name": "labkiln_status", "arguments": {}},
         },
         {
             "jsonrpc": "2.0",
             "id": 3,
             "method": "tools/call",
-            "params": {"name": "labloop_audit_paper", "arguments": {}},
+            "params": {"name": "labkiln_audit_paper", "arguments": {}},
         },
         {
             "jsonrpc": "2.0",
             "id": 4,
             "method": "tools/call",
-            "params": {"name": "labloop_next", "arguments": {}},
+            "params": {"name": "labkiln_next", "arguments": {}},
         },
     ]
     in_buf = io.StringIO("\n".join(json.dumps(r) for r in requests) + "\n")
@@ -430,10 +430,97 @@ def test_codex_reviewer_command_runs_outside_git(
 def test_version_option() -> None:
     result = runner.invoke(app, ["--version"])
     assert result.exit_code == 0
-    assert result.output.strip() == f"labloop {__version__}"
+    assert result.output.strip() == f"labkiln {__version__}"
 
 
 def test_router_command_puts_the_users_request_first() -> None:
-    body = SESSION_COMMANDS["labloop"]
+    body = SESSION_COMMANDS["labkiln"]
     assert body.index("the user's request") < body.index("existing manuscript")
-    assert "labloop init" in body
+    assert "labkiln init" in body
+
+
+def test_legacy_labloop_workspace_fallback_and_upgrade(tmp_path: Path) -> None:
+    from labkiln.state import WorkspacePaths
+
+    ws = tmp_path / "legacy_ws"
+    ws.mkdir()
+    (ws / "labloop.yaml").write_text("project_name: old-proj\n", encoding="utf-8")
+    (ws / ".labloop" / "reviews").mkdir(parents=True)
+    (ws / ".labloop" / "reviews" / "old.md").write_text("secret\n", encoding="utf-8")
+    (ws / "AGENTS.md").write_text(
+        "# Rules\n\n"
+        "<!-- LABLOOP_INTEGRATION_START -->\n"
+        "old labloop block\n"
+        "<!-- LABLOOP_INTEGRATION_END -->\n",
+        encoding="utf-8",
+    )
+    (ws / ".agents").mkdir(parents=True)
+    (ws / ".agents" / "hooks.json").write_text(
+        json.dumps(
+            {
+                "custom": {"PreInvocation": []},
+                "labloop-session-start": {"SessionStart": []},
+                "labloop-hardware-safety": {"PreToolUse": []},
+                "labloop-autonomy-stop": {"Stop": []},
+            }
+        ),
+        encoding="utf-8",
+    )
+    (ws / ".mcp.json").write_text(
+        json.dumps(
+            {
+                "mcpServers": {
+                    "other": {"command": "other-mcp", "args": []},
+                    "labloop": {"command": "labloop", "args": ["mcp"]},
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    (ws / ".codex").mkdir(parents=True)
+    (ws / ".codex" / "config.toml").write_text(
+        'model = "o3"\n\n'
+        "# >>> LABLOOP MCP START\n"
+        "[mcp_servers.labloop]\n"
+        'command = "labloop"\n'
+        'args = ["mcp"]\n'
+        "# <<< LABLOOP MCP END\n",
+        encoding="utf-8",
+    )
+
+    paths = WorkspacePaths(ws)
+    assert paths.config_file == ws / "labloop.yaml"
+    assert paths.meta_dir == ws / ".labloop"
+    assert load_config(paths).project_name == "old-proj"
+
+    with pytest.raises(ValueError, match="REVIEWER_BIAS_GUARD"):
+        run_fresh_agent_prompt(
+            ws,
+            task="Review cold",
+            files=[".labloop/reviews/old.md"],
+            bias_guard=True,
+            available_agents=["codex"],
+        )
+
+    setup_agent_sessions(ws, targets=["antigravity", "claude", "codex"], with_mcp=True)
+
+    agents_md = (ws / "AGENTS.md").read_text(encoding="utf-8")
+    assert "LABLOOP_INTEGRATION_START" not in agents_md
+    assert agents_md.count("LABKILN_INTEGRATION_START") == 1
+
+    hooks = json.loads((ws / ".agents" / "hooks.json").read_text(encoding="utf-8"))
+    assert "custom" in hooks
+    assert "labloop-session-start" not in hooks
+    assert "labkiln-session-start" in hooks
+
+    mcp_json = json.loads((ws / ".mcp.json").read_text(encoding="utf-8"))
+    assert "other" in mcp_json["mcpServers"]
+    assert "labloop" not in mcp_json["mcpServers"]
+    assert mcp_json["mcpServers"]["labkiln"] == {"command": "labkiln", "args": ["mcp"]}
+
+    codex_toml = (ws / ".codex" / "config.toml").read_text(encoding="utf-8")
+    assert "LABLOOP MCP START" not in codex_toml
+    assert "mcp_servers.labloop" not in codex_toml
+    parsed = tomllib.loads(codex_toml)
+    assert parsed["model"] == "o3"
+    assert parsed["mcp_servers"]["labkiln"] == {"command": "labkiln", "args": ["mcp"]}

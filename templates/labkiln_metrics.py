@@ -1,7 +1,7 @@
-"""Zero-dependency drop-in telemetry logger for LabLoop experiments.
+"""Zero-dependency drop-in telemetry logger for LabKiln experiments.
 
 Copy this file into any ML, Computer Vision, or Robotics project to emit incremental
-`live_metrics.jsonl` records and canonical `metrics.json` without importing `labloop`.
+`live_metrics.jsonl` records and canonical `metrics.json` without importing `labkiln`.
 """
 
 from __future__ import annotations
@@ -27,8 +27,8 @@ def _detect_git_sha() -> str | None:
         return None
 
 
-class LabLoopLogger:
-    """Emits live step telemetry and final validated metrics.json for LabLoop Sentinel."""
+class LabKilnLogger:
+    """Emits live step telemetry and final validated metrics.json for LabKiln Sentinel."""
 
     def __init__(
         self,
@@ -39,11 +39,30 @@ class LabLoopLogger:
         tier: int | None = None,
         total_steps: int | None = None,
     ) -> None:
-        self.run_dir = Path(run_dir or os.environ.get("LABLOOP_RUN_DIR", "."))
+        self.run_dir = Path(
+            run_dir
+            or os.environ.get("LABKILN_RUN_DIR")
+            or os.environ.get("LABLOOP_RUN_DIR")
+            or "."
+        )
         self.run_dir.mkdir(parents=True, exist_ok=True)
-        self.run_id = run_id or os.environ.get("LABLOOP_RUN_ID", self.run_dir.name)
-        self.hypothesis_id = hypothesis_id or os.environ.get("LABLOOP_HYP_ID", "H000")
-        self.tier = int(tier if tier is not None else os.environ.get("LABLOOP_TIER", "0"))
+        self.run_id = (
+            run_id
+            or os.environ.get("LABKILN_RUN_ID")
+            or os.environ.get("LABLOOP_RUN_ID")
+            or self.run_dir.name
+        )
+        self.hypothesis_id = (
+            hypothesis_id
+            or os.environ.get("LABKILN_HYP_ID")
+            or os.environ.get("LABLOOP_HYP_ID")
+            or "H000"
+        )
+        self.tier = int(
+            tier
+            if tier is not None
+            else (os.environ.get("LABKILN_TIER") or os.environ.get("LABLOOP_TIER") or "0")
+        )
         self.total_steps = total_steps
         self._start = time.monotonic()
         self._last_step_ts = self._start

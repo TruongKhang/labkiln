@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from labloop.cli import app
-from labloop.ideas import (
+from labkiln.cli import app
+from labkiln.ideas import (
     eliminate_idea,
     promote_ideas,
     propose_idea,
@@ -17,14 +17,14 @@ from labloop.ideas import (
     rerank_idea_pool,
     score_idea,
 )
-from labloop.models import (
+from labkiln.models import (
     Bottleneck,
     BottleneckStatus,
     FailureCategory,
     IdeaRubricScores,
     LessonEntry,
 )
-from labloop.state import (
+from labkiln.state import (
     append_lesson,
     init_workspace,
     load_config,

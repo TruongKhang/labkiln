@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from labloop.models import (
+from labkiln.models import (
     FailureCategory,
     HypothesisNode,
     IdeaCandidate,
@@ -17,8 +17,8 @@ from labloop.models import (
     ResearchTree,
     utc_now,
 )
-from labloop.state import WorkspacePaths, atomic_write_text, lesson_decay_weight
-from labloop.tree import add_hypothesis
+from labkiln.state import WorkspacePaths, atomic_write_text, lesson_decay_weight
+from labkiln.tree import add_hypothesis
 
 
 def _slugify(text: str) -> str:

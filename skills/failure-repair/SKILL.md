@@ -37,9 +37,9 @@ Never blacklist a scientific direction before classifying the failure:
 | **`INFRA_ERROR`** | SSH drop, CUDA OOM, zombie VRAM (`kit`/DDP), `ENOSPC`, missing dataset | Fix infra, rerun (`stale_count` unchanged; infra breaker tracks repeats). |
 | **`INVALID_HARNESS`** | Zero-grad new param, failed 1-batch overfit, `wxyz`/`xyzw` flip, URDF/USD joint permutation, VLA demo replay `<80%`, blank/BGR camera tensor | Fix code/interface bug first, re-run Rung-0A (`stale_count` unchanged, **no** `lessons.yaml` ban). |
 | **`SLICE_TRADEOFF` / `HPARAM`** | Primary scalar flat but target slice jumped (e.g., `AP_S +9 pts` while `AP_L -3 pts`), or LR/warmup/chunk-horizon mismatch | Keep hypothesis alive; refine tactically inside inner loop. |
-| **`SCIENTIFIC_FALSIFICATION`** | Rung-0A/0B verified clean AND controlled test falsified the mechanistic prediction or trailed `H000` | Record belief update in `problem_state.yaml`, then either `labloop hyp drop <H###> --reason-type worse_than_baseline` (fast backtrack) or `labloop decide --falsified` (`PIVOT`). |
+| **`SCIENTIFIC_FALSIFICATION`** | Rung-0A/0B verified clean AND controlled test falsified the mechanistic prediction or trailed `H000` | Record belief update in `problem_state.yaml`, then either `labkiln hyp drop <H###> --reason-type worse_than_baseline` (fast backtrack) or `labkiln decide --falsified` (`PIVOT`). |
 
-See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for full triage and early-drop routing.
+See `docs/WORKFLOW_GUIDE.md` in the `labkiln` harness repository for full triage and early-drop routing.
 
 ## Mandatory Qualitative Forensics
 

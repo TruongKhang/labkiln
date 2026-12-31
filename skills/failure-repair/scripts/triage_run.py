@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dependency-free post-run triage helper for LabLoop failure-repair.
+"""Dependency-free post-run triage helper for LabKiln failure-repair.
 
 Usage:
     python triage_run.py <run_dir> [--baseline-run-dir <h000_run_dir>]
@@ -178,13 +178,13 @@ def triage_run(
     if sent_status == "BLOCKED_SAFETY":
         triage_class = "BLOCKED_SAFETY"
         stale_impact = "none"
-        next_cmd = f"labloop decide {hyp_id} --run-id {run_id}"
+        next_cmd = f"labkiln decide {hyp_id} --run-id {run_id}"
         rationale = "Hardware execution blocked by ROS 2 / physical safety interlock."
     elif sent_status == "INFRA_ERROR" or (metrics is None and matched_infra):
         triage_class = "INFRA_ERROR"
         stale_impact = "none"
         tier_val = int((metrics or {}).get("tier", 0))
-        next_cmd = f'labloop run {hyp_id} --tier {tier_val} --cmd "<retry>"'
+        next_cmd = f'labkiln run {hyp_id} --tier {tier_val} --cmd "<retry>"'
         rationale = (
             "Infrastructure failure detected"
             + (f" (log markers: {', '.join(matched_infra[:3])})." if matched_infra else ".")
@@ -192,7 +192,7 @@ def triage_run(
     elif sent_status == "INVALID_HARNESS" or harness_failed or metrics is None:
         triage_class = "INVALID_HARNESS"
         stale_impact = "none"
-        next_cmd = f"labloop run {hyp_id} --tier 0 --wait --cmd \"<fixed_probe>\""
+        next_cmd = f"labkiln run {hyp_id} --tier 0 --wait --cmd \"<fixed_probe>\""
         if metrics is None:
             rationale = "metrics.json missing without infra marker."
         elif non_finite_primary or has_non_finite_scalar:
@@ -202,12 +202,12 @@ def triage_run(
     elif slice_wins and (primary_delta is None or primary_delta <= 0.005):
         triage_class = "SLICE_TRADEOFF"
         stale_impact = "none"
-        next_cmd = f"labloop decide {hyp_id} --run-id {run_id}"
+        next_cmd = f"labkiln decide {hyp_id} --run-id {run_id}"
         rationale = f"Target slice(s) improved despite flat/down primary: {'; '.join(slice_wins)}."
     elif sent_status == "FAIL" or (primary_delta is not None and primary_delta <= 0.0):
         triage_class = "SCIENTIFIC_FALSIFICATION_CANDIDATE"
         stale_impact = "increments"
-        next_cmd = f"labloop decide {hyp_id} --run-id {run_id} --falsified --note \"<root_cause>\""
+        next_cmd = f"labkiln decide {hyp_id} --run-id {run_id} --falsified --note \"<root_cause>\""
         rationale = (
             "Clean harness failed Sentinel."
             if sent_status == "FAIL"
@@ -216,7 +216,7 @@ def triage_run(
     else:
         triage_class = "HEALTHY_IMPROVEMENT"
         stale_impact = "none"
-        next_cmd = f"labloop decide {hyp_id} --run-id {run_id}"
+        next_cmd = f"labkiln decide {hyp_id} --run-id {run_id}"
         if primary_delta is not None:
             rationale = f"Clean run improved {metric_key} by {primary_delta:+.4f}."
         else:
@@ -317,7 +317,7 @@ def render_markdown(report: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Triage a LabLoop run directory.")
+    parser = argparse.ArgumentParser(description="Triage a LabKiln run directory.")
     parser.add_argument("run_dir", type=Path, help="Path to experiments/<H###>/runs/<run_id>")
     parser.add_argument("--baseline-run-dir", type=Path, default=None)
     parser.add_argument("--primary-metric", type=str, default=None)

@@ -1,4 +1,4 @@
-"""Tests for dependency-free skill helper scripts and labloop audit compatibility."""
+"""Tests for dependency-free skill helper scripts and labkiln audit compatibility."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ import json
 from pathlib import Path
 from types import ModuleType
 
-from labloop.audit import audit_markdown_claims
-from labloop.state import init_workspace
+from labkiln.audit import audit_markdown_claims
+from labkiln.state import init_workspace
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 

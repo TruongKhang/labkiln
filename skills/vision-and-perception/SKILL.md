@@ -15,7 +15,7 @@ Combines `robotics-agent-skills` `robot-perception`, Orchestra `segment-anything
 
 ## Bilateral Routing
 
-If `labloop.yaml` exists in the workspace, co-load **`research-pipeline`** (and co-load
+If `labkiln.yaml` exists in the workspace, co-load **`research-pipeline`** (and co-load
 **`ml-training-distributed`** for neural network training).
 
 ## Vendored References (Load on Demand)

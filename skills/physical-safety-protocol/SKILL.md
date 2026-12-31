@@ -4,13 +4,13 @@ description: >-
   Mandatory safety protocol for any code or command that can move a real robot, arm, gripper,
   mobile base, or actuator. Enforces per-motion human consent, dry-run numeric motion previews,
   small/slow/relative first motions, never widening safety limits, stop-first on anomalies, and
-  mechanical labloop safety-approve token gating. Load BEFORE any hardware execution.
+  mechanical labkiln safety-approve token gating. Load BEFORE any hardware execution.
 ---
 
 # Physical Safety Protocol (Hard Interlock)
 
 Selected from `robotics-agent-skills` `physical-safety-protocol` and mechanically wired to
-`src/labloop/sentinel/ros2_safety.py` + `labloop safety-approve`.
+`src/labkiln/sentinel/ros2_safety.py` + `labkiln safety-approve`.
 
 ## Vendored References
 
@@ -32,16 +32,16 @@ Selected from `robotics-agent-skills` `physical-safety-protocol` and mechanicall
    tools unattended.
 7. **Honest Sim vs. Real labeling.** Never label a `SIM_VALIDATED` result as `HARDWARE_VALIDATED`.
 
-## Mechanical `labloop` Gate
+## Mechanical `labkiln` Gate
 
-`labloop run` **refuses** any `hardware: true` or ROS 2 physical command unless all 5 invariants
+`labkiln run` **refuses** any `hardware: true` or ROS 2 physical command unless all 5 invariants
 hold:
-1. `safety.allow_hardware_execution: true` in `labloop.yaml`
+1. `safety.allow_hardware_execution: true` in `labkiln.yaml`
 2. Valid `safety_limits.yaml` (`joint_limits`, `velocity_limits`, `torque_limits`,
    `workspace_bounds`, `estop_procedure`)
 3. Unexpired human approval token issued by:
    ```bash
-   labloop safety-approve <H###> <hw_run_id> --sim-dry-run-id <sim_run_id> --approved-by <name>
+   labkiln safety-approve <H###> <hw_run_id> --sim-dry-run-id <sim_run_id> --approved-by <name>
    ```
-4. Referenced `sim_dry_run_id` passed `labloop sentinel`
+4. Referenced `sim_dry_run_id` passed `labkiln sentinel`
 5. Sim robustness/perturbation sweep passed (`domain_stats.robustness_sweep_passed: true`)

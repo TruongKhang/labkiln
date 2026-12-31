@@ -2,7 +2,7 @@
 name: trial-eval-and-report
 description: >-
   Performs honest statistical evaluation (Wilson 95% intervals, paired comparisons, multi-seed IQM,
-  dev vs held-out separation), verifies every numeric claim with labloop audit, builds Pareto and
+  dev vs held-out separation), verifies every numeric claim with labkiln audit, builds Pareto and
   ablation comparison tables plus visual galleries, and writes reports/research_report.md. Use this
   skill when comparing policy/model versions, sizing evaluation trials, or concluding a research loop.
 ---
@@ -37,7 +37,7 @@ Combines `robotics-agent-skills` `trial-evaluation` (with vendored `scripts/tria
      ```powershell
      python skills/trial-eval-and-report/scripts/build_report_skeleton.py --root . --out reports/research_report.md
      ```
-   - Research goal, `H000` baseline anchor, and final Research Tree (`labloop hyp tree`).
+   - Research goal, `H000` baseline anchor, and final Research Tree (`labkiln hyp tree`).
    - Verified comparison table (primary + Pareto + key slices), citing **every** number as
      `[H###/run_id] key=value` (one run citation per line).
    - Visual before/after failure contact sheets and robotics stage-funnel comparison.
@@ -46,14 +46,14 @@ Combines `robotics-agent-skills` `trial-evaluation` (with vendored `scripts/tria
    - Explicit limitations, safety events, and unverified real-robot risks.
 4. **Run Anti-Fabrication Audit (Mandatory Pass):**
    ```bash
-   labloop audit reports/research_report.md
-   labloop audit wiki/findings.md
+   labkiln audit reports/research_report.md
+   labkiln audit wiki/findings.md
    ```
    Fix every reported mismatch or missing citation before marking the report complete.
 5. **Transition to Paper Writing (`paper-writing`):**
    Once a `VALIDATED` hypothesis has passing Tier-2 multi-seed results, Sentinel `PASS`/`WARN`,
-   passing `labloop review` (`verdict: ready`, `score >= reviewer.min_score`), and passing
-   `labloop audit reports/research_report.md`, activate **`paper-writing`** to generate
+   passing `labkiln review` (`verdict: ready`, `score >= reviewer.min_score`), and passing
+   `labkiln audit reports/research_report.md`, activate **`paper-writing`** to generate
    `paper/claims.md` (`build_paper_claims.py`) and draft the manuscript.
 
-See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for the full evaluation-to-paper transition.
+See `docs/WORKFLOW_GUIDE.md` in the `labkiln` harness repository for the full evaluation-to-paper transition.

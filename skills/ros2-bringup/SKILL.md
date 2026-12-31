@@ -23,13 +23,13 @@ Combines `robotics-agent-skills` `ros2`, `docker-ros2-development`, `robot-bring
 
 ## Bilateral Routing & Real-to-Sim Discipline
 
-If `labloop.yaml` exists, co-load **`research-pipeline`** and **`physical-safety-protocol`**.
+If `labkiln.yaml` exists, co-load **`research-pipeline`** and **`physical-safety-protocol`**.
 1. **TF2 & REP-103 Audit:** Verify base/EE/camera frame tree (`+X` fwd, `+Y` left, `+Z` up; optical
    camera `+Z` fwd, `+X` right, `+Y` down) and `tf2` latency before commanding motion.
 2. **QoS & Control-Rate Jitter:** Match sensor (`BEST_EFFORT`) vs command/service (`RELIABLE`) QoS
    explicitly; log control-loop `dt` jitter and watchdog timeout events.
 3. **Sim-to-Real Gate:** Before requesting real-robot execution, pass both nominal sim dry-run and
-   Sim Robustness Sweep (`latency`, extrinsics jitter, friction/mass scale) so `labloop decide`
+   Sim Robustness Sweep (`latency`, extrinsics jitter, friction/mass scale) so `labkiln decide`
    emits a Hardware Readiness Packet (`SIM_VALIDATED` → `AWAITING_HARDWARE`).
 4. **Real-to-Sim Feedback Loop:** Record `rosbag2` rollouts on real trials, ingest failure traces
    into `metrics.json`, and log sim-to-real divergence bottlenecks in `problem_state.yaml`.

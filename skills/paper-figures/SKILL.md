@@ -11,7 +11,7 @@ description: >-
 
 Combines Orchestra `academic-plotting`, ARIS `figure-spec` (`scripts/figure_renderer.py`) and
 `paper-figure`, and AutoResearchClaw `scientific-visualization`—grounded strictly in raw
-`labloop` experiment artifacts.
+`labkiln` experiment artifacts.
 
 ## Vendored References & Scripts (Load on Demand)
 
@@ -24,7 +24,7 @@ Combines Orchestra `academic-plotting`, ARIS `figure-spec` (`scripts/figure_rend
 - [figure_renderer.py](scripts/figure_renderer.py) — deterministic ARIS figure-spec renderer
   helper (vector/high-DPI export).
 
-> **LabLoop Translation Note:** Read plot data directly from `experiments/<H###>/runs/<run_id>/metrics.json`,
+> **LabKiln Translation Note:** Read plot data directly from `experiments/<H###>/runs/<run_id>/metrics.json`,
 > `live_metrics.jsonl`, and `paper/claims.md`—never hardcode hand-copied numbers in plotting scripts.
 
 ## Procedure
@@ -51,7 +51,7 @@ Combines Orchestra `academic-plotting`, ARIS `figure-spec` (`scripts/figure_rend
    - Every caption states exact sample/seed/episode counts, uncertainty definition (Wilson 95% CI,
      IQM, std), and `SIM_VALIDATED` vs. `HARDWARE_VALIDATED` scope.
    - Keep quantitative numbers in captions/tables synced with `[H###/run_id] key=value` so
-     `labloop audit paper/draft.md` passes cleanly.
+     `labkiln audit paper/draft.md` passes cleanly.
 
 ## Hand-Off
 

@@ -10,116 +10,125 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from labloop import __version__
-from labloop.models import DomainType
-from labloop.session import resolve_skills_for_profile
-from labloop.state import WorkspacePaths, atomic_write_json, atomic_write_text, load_config
+from labkiln import __version__
+from labkiln.models import DomainType
+from labkiln.session import resolve_skills_for_profile
+from labkiln.state import WorkspacePaths, atomic_write_json, atomic_write_text, load_config
 
-POINTER_START = "<!-- LABLOOP_INTEGRATION_START -->"
-POINTER_END = "<!-- LABLOOP_INTEGRATION_END -->"
+POINTER_START = "<!-- LABKILN_INTEGRATION_START -->"
+POINTER_END = "<!-- LABKILN_INTEGRATION_END -->"
 
 POINTER_BLOCK = f"""{POINTER_START}
-## LabLoop Research Harness Integration
+## LabKiln Research Harness Integration
 
-This workspace uses `labloop` for idea-in-the-loop ML, Computer Vision, and Robotics research
+This workspace uses `labkiln` for idea-in-the-loop ML, Computer Vision, and Robotics research
 (23 skills: 10 core research-loop + 5 publication-pipeline + 8 composable domain mixins):
-- State files: `labloop.yaml`, `problem_state.yaml`, `idea_pool.json`, `research_tree.json`,
-  `wiki/lessons.yaml`, `.labloop/ledger.jsonl`.
-- Start sessions with `labloop session context` and ticks with `labloop next --json`; activate
-  **`research-pipeline`** plus every domain mixin in `labloop.yaml -> domains`, and invoke
+- State files: `labkiln.yaml`, `problem_state.yaml`, `idea_pool.json`, `research_tree.json`,
+  `wiki/lessons.yaml`, `.labkiln/ledger.jsonl`.
+- Start sessions with `labkiln session context` and ticks with `labkiln next --json`; activate
+  **`research-pipeline`** plus every domain mixin in `labkiln.yaml -> domains`, and invoke
   **`paper-writing`**, **`paper-figures`**, **`citation-and-claim-audit`**,
   **`paper-improvement-loop`**, and **`rebuttal-and-revision`** once `SYNTHESIZE_REPORT` is
   reached with verified metrics.
-- Reusable session prompts/commands: `/labloop`, `/labloop-tick`, `/labloop-status`,
-  `/labloop-drop`, `/labloop-review`, `/labloop-pivot`, `/labloop-paper`, `/labloop-polish`.
-- Always anchor baseline `H000` before ideation, commit before verify on `labloop/hyp-<id>`,
+- Reusable session prompts/commands: `/labkiln`, `/labkiln-tick`, `/labkiln-status`,
+  `/labkiln-drop`, `/labkiln-review`, `/labkiln-pivot`, `/labkiln-paper`, `/labkiln-polish`.
+- Always anchor baseline `H000` before ideation, commit before verify on `labkiln/hyp-<id>`,
   separate `INVALID_HARNESS`/`INFRA_ERROR` from scientific falsification, run fresh-context
-  Fork-and-Flush on `PIVOT`, and never bypass `labloop safety-approve` for real-robot/ROS 2 runs.
+  Fork-and-Flush on `PIVOT`, and never bypass `labkiln safety-approve` for real-robot/ROS 2 runs.
 {POINTER_END}
 """
 
 SESSION_COMMANDS: dict[str, str] = {
-    "labloop": (
+    "labkiln": (
         "---\n"
-        "description: Smart LabLoop router for research loops, paper audits, and polish\n"
+        "description: Smart LabKiln router for research loops, paper audits, and polish\n"
         "---\n\n"
         "If the user's request names what to do (e.g. explore ideas, review a draft), do that with "
-        "the matching LabLoop skill; the routing below applies only when it does not.\n\n"
-        "Inspect this workspace using `labloop_status` (MCP) or `labloop status` / "
-        "`labloop next --json` (CLI). If it reports no `labloop.yaml`, propose a `labloop init` "
+        "the matching LabKiln skill; the routing below applies only when it does not.\n\n"
+        "Inspect this workspace using `labkiln_status` (MCP) or `labkiln status` / "
+        "`labkiln next --json` (CLI). If it reports no `labkiln.yaml`, propose a `labkiln init` "
         "command and location to the user first. Then auto-route:\n"
         "- If an existing manuscript is present (`main.tex`, `paper/main.tex`, or "
-        "`paper/draft.md`): run `labloop_audit_paper` (with `verify_bib=true` when `.bib` files "
+        "`paper/draft.md`): run `labkiln_audit_paper` (with `verify_bib=true` when `.bib` files "
         "exist), delegate an independent fresh-context citation & claim check via "
-        "`labloop_run_fresh_agent`, then run `labloop_paper_review` (or `labloop paper-review`) "
+        "`labkiln_run_fresh_agent`, then run `labkiln_paper_review` (or `labkiln paper-review`) "
         "and iterate until `STOP_READY` or `STOP_MAX_ROUNDS`.\n"
         "- If external peer reviews are present: activate **`rebuttal-and-revision`**.\n"
         "- Otherwise: activate **`research-pipeline`** + matching domain mixins and execute the "
-        "returned `labloop next --json` action.\n"
+        "returned `labkiln next --json` action.\n"
     ),
-    "labloop-tick": (
-        "---\ndescription: Run one deterministic LabLoop tick (doctor + next --json)\n---\n\n"
-        "Run `labloop doctor` and `labloop next --json` in this workspace.\n"
-        "Activate **`research-pipeline`** plus every domain mixin in `labloop.yaml -> domains` "
+    "labkiln-tick": (
+        "---\ndescription: Run one deterministic LabKiln tick (doctor + next --json)\n---\n\n"
+        "Run `labkiln doctor` and `labkiln next --json` in this workspace.\n"
+        "Activate **`research-pipeline`** plus every domain mixin in `labkiln.yaml -> domains` "
         "and execute strictly the returned `action`. Respect all autonomy gates, commit-before-"
         "verify rules, and physical robot safety locks.\n"
     ),
-    "labloop-status": (
-        "---\ndescription: Show LabLoop workspace status, budget, tree, and context\n---\n\n"
-        "Run `labloop status` and `labloop session context`.\n"
+    "labkiln-status": (
+        "---\ndescription: Show LabKiln workspace status, budget, tree, and context\n---\n\n"
+        "Run `labkiln status` and `labkiln session context`.\n"
         "Summarize the active bottleneck(s), best verified anchor (`H000` or better), top queued "
         "ideas, GPU budget used/remaining, active detached jobs, and recommended next action.\n"
     ),
-    "labloop-drop": (
+    "labkiln-drop": (
         "---\ndescription: Early-drop a hypothesis worse than baseline or duplicate\n---\n\n"
         "Classify why the current hypothesis should be dropped:\n"
         "- **`worse_than_baseline`**: rule out `INFRA_ERROR`/`INVALID_HARNESS` first, then run "
-        "`labloop hyp drop <H###> --reason-type worse_than_baseline --note \"...\"`.\n"
-        "- **`duplicate_prior_work`**: ingest the overlapping paper via `labloop wiki "
-        "ingest-paper ...`, then run `labloop hyp drop <H###> --reason-type "
+        "`labkiln hyp drop <H###> --reason-type worse_than_baseline --note \"...\"`.\n"
+        "- **`duplicate_prior_work`**: ingest the overlapping paper via `labkiln wiki "
+        "ingest-paper ...`, then run `labkiln hyp drop <H###> --reason-type "
         "duplicate_prior_work --prior-work \"...\" --note \"...\"` (no scientific ban penalty).\n"
-        "Immediately run `labloop next --json` to backtrack.\n"
+        "Immediately run `labkiln next --json` to backtrack.\n"
     ),
-    "labloop-review": (
+    "labkiln-review": (
         "---\ndescription: Run fresh-context cross-model review and decision gate\n---\n\n"
         "Activate **`auto-review-audit`**. Generate a fresh-context packet via "
-        "`labloop review <H###>` (never summarize results for the reviewer). Once the independent "
-        "reviewer returns JSON, validate and record it via `labloop review <H###> --record-json "
-        ".labloop/reviews/<H###>_review_result.json` and run `labloop decide <H###>`.\n"
+        "`labkiln review <H###>` (never summarize results for the reviewer). Once the independent "
+        "reviewer returns JSON, validate and record it via `labkiln review <H###> --record-json "
+        ".labkiln/reviews/<H###>_review_result.json` and run `labkiln decide <H###>`.\n"
     ),
-    "labloop-pivot": (
+    "labkiln-pivot": (
         "---\ndescription: Execute a fresh-context Fork-and-Flush pivot from advisor brief\n---\n\n"
-        "Run `labloop session context --flush` and ignore all prior inner-loop chat history.\n"
+        "Run `labkiln session context --flush` and ignore all prior inner-loop chat history.\n"
         "Seed **50% random + 50% guided** parallel probe branches strictly from files "
-        "(`.labloop/advisor/<H###>_pivot_brief.md`, `problem_state.yaml`, `idea_pool.json`, "
+        "(`.labkiln/advisor/<H###>_pivot_brief.md`, `problem_state.yaml`, `idea_pool.json`, "
         "`wiki/lessons.yaml`, `wiki/query_pack.md`). Keep all Coordinator CLI mutations "
         "single-writer.\n"
     ),
-    "labloop-paper": (
+    "labkiln-paper": (
         "---\ndescription: Transition verified Tier-2 results into grounded paper writing\n---\n\n"
-        "Verify `labloop next --json` returns `SYNTHESIZE_REPORT` and `labloop audit "
+        "Verify `labkiln next --json` returns `SYNTHESIZE_REPORT` and `labkiln audit "
         "reports/research_report.md` passes. Run `python "
         "skills/paper-writing/scripts/build_paper_claims.py --root . --out paper/claims.md`, "
         "activate **`paper-writing`**, **`paper-figures`**, **`citation-and-claim-audit`**, "
         "**`paper-improvement-loop`**, and **`rebuttal-and-revision`**, and ensure every numeric "
-        "claim cites `[H###/run_id] key=value` and passes `labloop audit`.\n"
+        "claim cites `[H###/run_id] key=value` and passes `labkiln audit`.\n"
     ),
-    "labloop-polish": (
+    "labkiln-polish": (
         "---\ndescription: Run a fresh-context multi-round paper-improvement-loop round\n---\n\n"
-        "Activate **`paper-improvement-loop`**. Run `labloop paper-review` (with optional "
+        "Activate **`paper-improvement-loop`**. Run `labkiln paper-review` (with optional "
         "`--personas` or configured `reviewer.paper_reviewers`). Never pass "
         "`paper/PAPER_IMPROVEMENT_LOG.md` or writer summaries to reviewers (`REVIEWER_BIAS_GUARD` "
-        "= true). Apply fixes, re-run `labloop audit`, and stop on `STOP_READY` or "
+        "= true). Apply fixes, re-run `labkiln audit`, and stop on `STOP_READY` or "
         "`STOP_MAX_ROUNDS`.\n"
     ),
 }
 
 _CLAUDE_HOOK_MARKER = "session hook claude-"
-_REPO_URL = "https://github.com/TruongKhang/labloop"
+_REPO_URL = "https://github.com/TruongKhang/labkiln"
 
 
 def default_skills_source() -> Path:
     return Path(__file__).resolve().parents[2] / "skills"
+
+
+_LEGACY_POINTER_START = "<!-- LABLOOP_INTEGRATION_START -->"
+_LEGACY_POINTER_END = "<!-- LABLOOP_INTEGRATION_END -->"
+_LEGACY_ANTIGRAVITY_HOOK_KEYS = (
+    "labloop-session-start",
+    "labloop-hardware-safety",
+    "labloop-autonomy-stop",
+)
 
 
 def _upsert_pointer_file(path: Path, header_prefix: str = "") -> None:
@@ -128,6 +137,10 @@ def _upsert_pointer_file(path: Path, header_prefix: str = "") -> None:
         if POINTER_START in content and POINTER_END in content:
             pre = content.split(POINTER_START, 1)[0]
             post = content.split(POINTER_END, 1)[1]
+            atomic_write_text(path, pre + POINTER_BLOCK + post.lstrip("\n"))
+        elif _LEGACY_POINTER_START in content and _LEGACY_POINTER_END in content:
+            pre = content.split(_LEGACY_POINTER_START, 1)[0]
+            post = content.split(_LEGACY_POINTER_END, 1)[1]
             atomic_write_text(path, pre + POINTER_BLOCK + post.lstrip("\n"))
         else:
             sep = "" if content.endswith("\n") else "\n"
@@ -175,44 +188,44 @@ def _resolve_workspace_domains(dest: Path, explicit: list[DomainType] | None) ->
     return []
 
 
-def _format_hook_cmd(labloop_cmd: str, event: str) -> str:
-    base = labloop_cmd.strip() or "labloop"
+def _format_hook_cmd(labkiln_cmd: str, event: str) -> str:
+    base = labkiln_cmd.strip() or "labkiln"
     if " " in base and not base.startswith(('"', "'")):
-        # Allow multi-token invocations like `uv run labloop` or `python -m labloop`
+        # Allow multi-token invocations like `uv run labkiln` or `python -m labkiln`
         return f"{base} session hook {event}"
     return f"{shlex.quote(base) if os.name != 'nt' else base} session hook {event}"
 
 
-def _build_antigravity_hooks_dict(labloop_cmd: str) -> dict[str, Any]:
+def _build_antigravity_hooks_dict(labkiln_cmd: str) -> dict[str, Any]:
     return {
-        "labloop-session-start": {
+        "labkiln-session-start": {
             "SessionStart": [
                 {
                     "type": "command",
-                    "command": _format_hook_cmd(labloop_cmd, "antigravity-session-start"),
+                    "command": _format_hook_cmd(labkiln_cmd, "antigravity-session-start"),
                     "timeout": 10,
                 }
             ]
         },
-        "labloop-hardware-safety": {
+        "labkiln-hardware-safety": {
             "PreToolUse": [
                 {
                     "matcher": "run_command",
                     "hooks": [
                         {
                             "type": "command",
-                            "command": _format_hook_cmd(labloop_cmd, "antigravity-pre-tool"),
+                            "command": _format_hook_cmd(labkiln_cmd, "antigravity-pre-tool"),
                             "timeout": 10,
                         }
                     ],
                 }
             ]
         },
-        "labloop-autonomy-stop": {
+        "labkiln-autonomy-stop": {
             "Stop": [
                 {
                     "type": "command",
-                    "command": _format_hook_cmd(labloop_cmd, "antigravity-stop"),
+                    "command": _format_hook_cmd(labkiln_cmd, "antigravity-stop"),
                     "timeout": 10,
                 }
             ]
@@ -220,7 +233,7 @@ def _build_antigravity_hooks_dict(labloop_cmd: str) -> dict[str, Any]:
     }
 
 
-def _upsert_antigravity_hooks(path: Path, labloop_cmd: str) -> Path:
+def _upsert_antigravity_hooks(path: Path, labkiln_cmd: str) -> Path:
     existing: dict[str, Any] = {}
     if path.exists():
         try:
@@ -229,19 +242,21 @@ def _upsert_antigravity_hooks(path: Path, labloop_cmd: str) -> Path:
                 existing = raw
         except json.JSONDecodeError:
             existing = {}
-    existing.update(_build_antigravity_hooks_dict(labloop_cmd))
+    for legacy_key in _LEGACY_ANTIGRAVITY_HOOK_KEYS:
+        existing.pop(legacy_key, None)
+    existing.update(_build_antigravity_hooks_dict(labkiln_cmd))
     atomic_write_json(path, existing)
     return path
 
 
-def _build_claude_hooks_map(labloop_cmd: str) -> dict[str, list[dict[str, Any]]]:
+def _build_claude_hooks_map(labkiln_cmd: str) -> dict[str, list[dict[str, Any]]]:
     return {
         "SessionStart": [
             {
                 "hooks": [
                     {
                         "type": "command",
-                        "command": _format_hook_cmd(labloop_cmd, "claude-session-start"),
+                        "command": _format_hook_cmd(labkiln_cmd, "claude-session-start"),
                         "timeout": 10,
                     }
                 ]
@@ -253,7 +268,7 @@ def _build_claude_hooks_map(labloop_cmd: str) -> dict[str, list[dict[str, Any]]]
                 "hooks": [
                     {
                         "type": "command",
-                        "command": _format_hook_cmd(labloop_cmd, "claude-pre-tool"),
+                        "command": _format_hook_cmd(labkiln_cmd, "claude-pre-tool"),
                         "timeout": 10,
                     }
                 ],
@@ -264,7 +279,7 @@ def _build_claude_hooks_map(labloop_cmd: str) -> dict[str, list[dict[str, Any]]]
                 "hooks": [
                     {
                         "type": "command",
-                        "command": _format_hook_cmd(labloop_cmd, "claude-stop"),
+                        "command": _format_hook_cmd(labkiln_cmd, "claude-stop"),
                         "timeout": 10,
                     }
                 ]
@@ -273,7 +288,7 @@ def _build_claude_hooks_map(labloop_cmd: str) -> dict[str, list[dict[str, Any]]]
     }
 
 
-def _entry_is_labloop_claude_hook(entry: Any) -> bool:
+def _entry_is_labkiln_claude_hook(entry: Any) -> bool:
     if not isinstance(entry, dict):
         return False
     for h in entry.get("hooks", []):
@@ -282,7 +297,7 @@ def _entry_is_labloop_claude_hook(entry: Any) -> bool:
     return False
 
 
-def _upsert_claude_settings_hooks(path: Path, labloop_cmd: str) -> Path:
+def _upsert_claude_settings_hooks(path: Path, labkiln_cmd: str) -> Path:
     data: dict[str, Any] = {}
     if path.exists():
         try:
@@ -295,11 +310,11 @@ def _upsert_claude_settings_hooks(path: Path, labloop_cmd: str) -> Path:
     if not isinstance(hooks, dict):
         hooks = {}
 
-    desired = _build_claude_hooks_map(labloop_cmd)
+    desired = _build_claude_hooks_map(labkiln_cmd)
     for event_name, new_entries in desired.items():
         current = hooks.get(event_name)
         kept = (
-            [e for e in current if not _entry_is_labloop_claude_hook(e)]
+            [e for e in current if not _entry_is_labkiln_claude_hook(e)]
             if isinstance(current, list)
             else []
         )
@@ -320,14 +335,27 @@ def _write_command_templates(out_dir: Path) -> list[str]:
     return written
 
 
-_TOML_MCP_START = "# >>> LABLOOP MCP START"
-_TOML_MCP_END = "# <<< LABLOOP MCP END"
+_TOML_MCP_START = "# >>> LABKILN MCP START"
+_TOML_MCP_END = "# <<< LABKILN MCP END"
+_LEGACY_TOML_MCP_START = "# >>> LABLOOP MCP START"
+_LEGACY_TOML_MCP_END = "# <<< LABLOOP MCP END"
 
 
-def _parse_labloop_mcp_spec(labloop_cmd: str) -> tuple[str, list[str]]:
-    tokens = shlex.split(labloop_cmd.strip() or "labloop")
+def _is_legacy_labloop_mcp_entry(entry: Any) -> bool:
+    if not isinstance(entry, dict):
+        return False
+    cmd = str(entry.get("command", "")).lower()
+    raw_args = entry.get("args")
+    args = [str(a).lower() for a in raw_args] if isinstance(raw_args, list) else []
+    if "labloop" in cmd and "mcp" in args:
+        return True
+    return "labloop" in args and "mcp" in args
+
+
+def _parse_labkiln_mcp_spec(labkiln_cmd: str) -> tuple[str, list[str]]:
+    tokens = shlex.split(labkiln_cmd.strip() or "labkiln")
     if not tokens:
-        tokens = ["labloop"]
+        tokens = ["labkiln"]
     return tokens[0], [*tokens[1:], "mcp"]
 
 
@@ -343,7 +371,9 @@ def _upsert_json_mcp_server(path: Path, command: str, args: list[str]) -> Path:
     servers = data.get("mcpServers")
     if not isinstance(servers, dict):
         servers = {}
-    servers["labloop"] = {"command": command, "args": args}
+    if "labloop" in servers and _is_legacy_labloop_mcp_entry(servers["labloop"]):
+        servers.pop("labloop", None)
+    servers["labkiln"] = {"command": command, "args": args}
     data["mcpServers"] = servers
     atomic_write_json(path, data)
     return path
@@ -353,7 +383,7 @@ def _upsert_codex_toml_mcp(path: Path, command: str, args: list[str]) -> Path:
     existing = path.read_text(encoding="utf-8") if path.exists() else ""
     block = (
         f"{_TOML_MCP_START}\n"
-        "[mcp_servers.labloop]\n"
+        "[mcp_servers.labkiln]\n"
         f"command = {json.dumps(command)}\n"
         f"args = {json.dumps(args)}\n"
         f"{_TOML_MCP_END}\n"
@@ -367,12 +397,20 @@ def _upsert_codex_toml_mcp(path: Path, command: str, args: list[str]) -> Path:
         atomic_write_text(path, f"{pre}{sep}{block}{tail}")
         return path
 
-    # Respect manually configured [mcp_servers.labloop] without markers
+    if _LEGACY_TOML_MCP_START in existing and _LEGACY_TOML_MCP_END in existing:
+        pre = existing.split(_LEGACY_TOML_MCP_START, 1)[0]
+        post = existing.split(_LEGACY_TOML_MCP_END, 1)[1].lstrip("\n")
+        sep = "" if (not pre or pre.endswith("\n")) else "\n"
+        tail = f"\n{post}" if post else ""
+        atomic_write_text(path, f"{pre}{sep}{block}{tail}")
+        return path
+
+    # Respect manually configured [mcp_servers.labkiln] without markers
     if existing.strip():
         try:
             parsed = tomllib.loads(existing)
             mcp_tbl = parsed.get("mcp_servers")
-            if isinstance(mcp_tbl, dict) and "labloop" in mcp_tbl:
+            if isinstance(mcp_tbl, dict) and "labkiln" in mcp_tbl:
                 return path
         except Exception:
             pass
@@ -389,14 +427,14 @@ def register_mcp_configs(
     targets: list[str],
     scope: str = "workspace",
     as_plugin: bool = False,
-    labloop_cmd: str = "labloop",
+    labkiln_cmd: str = "labkiln",
     home_dir: Path | None = None,
 ) -> list[str]:
-    """Idempotently register the local ``labloop mcp`` stdio server for selected CLIs."""
+    """Idempotently register the local ``labkiln mcp`` stdio server for selected CLIs."""
     dest = dest_root.resolve()
     home = (home_dir or Path.home()).resolve()
     norm_scope = scope.strip().lower()
-    command, args = _parse_labloop_mcp_spec(labloop_cmd)
+    command, args = _parse_labkiln_mcp_spec(labkiln_cmd)
     written: list[str] = []
 
     for raw_t in targets:
@@ -405,7 +443,7 @@ def register_mcp_configs(
             if norm_scope == "global":
                 mcp_path = home / ".claude.json"
             elif as_plugin:
-                mcp_path = dest / ".claude" / "plugins" / "labloop" / ".mcp.json"
+                mcp_path = dest / ".claude" / "plugins" / "labkiln" / ".mcp.json"
             else:
                 mcp_path = dest / ".mcp.json"
             written.append(str(_upsert_json_mcp_server(mcp_path, command, args)))
@@ -413,7 +451,7 @@ def register_mcp_configs(
             if norm_scope == "global":
                 mcp_path = home / ".gemini" / "config" / "mcp_config.json"
             elif as_plugin:
-                mcp_path = dest / ".agents" / "plugins" / "labloop" / "mcp_config.json"
+                mcp_path = dest / ".agents" / "plugins" / "labkiln" / "mcp_config.json"
             else:
                 mcp_path = dest / ".agents" / "mcp_config.json"
             written.append(str(_upsert_json_mcp_server(mcp_path, command, args)))
@@ -435,7 +473,7 @@ def build_plugin_bundle(
     mode: str = "copy",
     profile: str = "all",
     domains: list[DomainType] | None = None,
-    labloop_cmd: str = "labloop",
+    labkiln_cmd: str = "labkiln",
     skills_dir: Path | None = None,
     scope: str = "workspace",
     home_dir: Path | None = None,
@@ -456,16 +494,16 @@ def build_plugin_bundle(
     norm = target.strip().lower()
     if norm == "antigravity":
         plugin_dir = (
-            (home / ".gemini" / "config" / "plugins" / "labloop")
+            (home / ".gemini" / "config" / "plugins" / "labkiln")
             if scope == "global"
-            else (dest_root.resolve() / ".agents" / "plugins" / "labloop")
+            else (dest_root.resolve() / ".agents" / "plugins" / "labkiln")
         )
         files_written: list[str] = []
         plugin_json = plugin_dir / "plugin.json"
         atomic_write_json(
             plugin_json,
             {
-                "name": "labloop",
+                "name": "labkiln",
                 "description": (
                     "Idea-in-the-loop ML, Computer Vision, and Robotics research harness "
                     "(23 skills, lifecycle hooks, and hardware safety guards)."
@@ -474,7 +512,7 @@ def build_plugin_bundle(
             },
         )
         files_written.append(str(plugin_json))
-        hooks_path = _upsert_antigravity_hooks(plugin_dir / "hooks.json", labloop_cmd)
+        hooks_path = _upsert_antigravity_hooks(plugin_dir / "hooks.json", labkiln_cmd)
         files_written.append(str(hooks_path))
         rules_path = plugin_dir / "rules" / "AGENTS.md"
         atomic_write_text(rules_path, POINTER_BLOCK)
@@ -484,7 +522,7 @@ def build_plugin_bundle(
             _install_skill_dir(sd, plugin_dir / "skills" / sd.name, mode)
             names.append(sd.name)
         if with_mcp:
-            cmd, args = _parse_labloop_mcp_spec(labloop_cmd)
+            cmd, args = _parse_labkiln_mcp_spec(labkiln_cmd)
             files_written.append(
                 str(_upsert_json_mcp_server(plugin_dir / "mcp_config.json", cmd, args))
             )
@@ -497,16 +535,16 @@ def build_plugin_bundle(
 
     if norm == "claude":
         plugin_dir = (
-            (home / ".claude" / "plugins" / "labloop")
+            (home / ".claude" / "plugins" / "labkiln")
             if scope == "global"
-            else (dest_root.resolve() / ".claude" / "plugins" / "labloop")
+            else (dest_root.resolve() / ".claude" / "plugins" / "labkiln")
         )
         files_written = []
         manifest = plugin_dir / ".claude-plugin" / "plugin.json"
         atomic_write_json(
             manifest,
             {
-                "name": "labloop",
+                "name": "labkiln",
                 "version": __version__,
                 "description": (
                     "Idea-in-the-loop ML, Computer Vision, and Robotics research harness "
@@ -517,7 +555,7 @@ def build_plugin_bundle(
         )
         files_written.append(str(manifest))
         hooks_file = plugin_dir / "hooks" / "hooks.json"
-        atomic_write_json(hooks_file, {"hooks": _build_claude_hooks_map(labloop_cmd)})
+        atomic_write_json(hooks_file, {"hooks": _build_claude_hooks_map(labkiln_cmd)})
         files_written.append(str(hooks_file))
         files_written.extend(_write_command_templates(plugin_dir / "commands"))
         names = []
@@ -525,7 +563,7 @@ def build_plugin_bundle(
             _install_skill_dir(sd, plugin_dir / "skills" / sd.name, mode)
             names.append(sd.name)
         if with_mcp:
-            cmd, args = _parse_labloop_mcp_spec(labloop_cmd)
+            cmd, args = _parse_labkiln_mcp_spec(labkiln_cmd)
             files_written.append(str(_upsert_json_mcp_server(plugin_dir / ".mcp.json", cmd, args)))
         return {
             "target": "claude",
@@ -609,10 +647,10 @@ def install_skills(
                 _upsert_pointer_file(dest / "AGENTS.md")
             elif target == "cursor":
                 mdc_header = (
-                    "---\ndescription: LabLoop research harness and skill routing\n"
+                    "---\ndescription: LabKiln research harness and skill routing\n"
                     "alwaysApply: true\n---\n\n"
                 )
-                _upsert_pointer_file(dest / ".cursor" / "rules" / "labloop.mdc", mdc_header)
+                _upsert_pointer_file(dest / ".cursor" / "rules" / "labkiln.mdc", mdc_header)
         elif target == "claude":
             out_dir = dest / ".claude" / "skills"
             names = []
@@ -641,7 +679,7 @@ def setup_agent_sessions(
     with_commands: bool = True,
     with_mcp: bool = False,
     as_plugin: bool = False,
-    labloop_cmd: str = "labloop",
+    labkiln_cmd: str = "labkiln",
     skills_dir: Path | None = None,
     home_dir: Path | None = None,
 ) -> dict[str, Any]:
@@ -663,7 +701,7 @@ def setup_agent_sessions(
                 mode=mode,
                 profile=profile,
                 domains=domains,
-                labloop_cmd=labloop_cmd,
+                labkiln_cmd=labkiln_cmd,
                 skills_dir=skills_dir,
                 scope=norm_scope,
                 home_dir=home,
@@ -695,7 +733,7 @@ def setup_agent_sessions(
                 if norm_scope == "global"
                 else (dest / ".agents" / "hooks.json")
             )
-            files_written.append(str(_upsert_antigravity_hooks(hooks_path, labloop_cmd)))
+            files_written.append(str(_upsert_antigravity_hooks(hooks_path, labkiln_cmd)))
         elif t == "claude":
             if with_commands and not as_plugin:
                 cmd_dir = (
@@ -710,7 +748,7 @@ def setup_agent_sessions(
                     if norm_scope == "global"
                     else (dest / ".claude" / "settings.json")
                 )
-                files_written.append(str(_upsert_claude_settings_hooks(settings_path, labloop_cmd)))
+                files_written.append(str(_upsert_claude_settings_hooks(settings_path, labkiln_cmd)))
         elif t == "codex" and with_commands:
             prompt_dir = (
                 (home / ".codex" / "prompts")
@@ -729,7 +767,7 @@ def setup_agent_sessions(
             targets=mcp_targets,
             scope=norm_scope,
             as_plugin=as_plugin,
-            labloop_cmd=labloop_cmd,
+            labkiln_cmd=labkiln_cmd,
             home_dir=home,
         )
         files_written.extend(mcp_configs)

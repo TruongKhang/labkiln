@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-`labloop` vendors and adapts reference documentation and helper scripts from the following open-source projects:
+`labkiln` vendors and adapts reference documentation and helper scripts from the following open-source projects:
 
 - **wanshuiyin/Auto-claude-code-research-in-sleep** (MIT License) — https://github.com/wanshuiyin/Auto-claude-code-research-in-sleep (pinned at `d2d74840ad3f`)
 - **Orchestra-Research/AI-Research-SKILLs** (MIT License) — https://github.com/Orchestra-Research/AI-Research-SKILLs (pinned at `773a52944ba4`)

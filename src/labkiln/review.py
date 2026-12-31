@@ -9,8 +9,8 @@ import subprocess
 import urllib.request
 from pathlib import Path
 
-from labloop.models import ReviewResult
-from labloop.state import (
+from labkiln.models import ReviewResult
+from labkiln.state import (
     WorkspacePaths,
     atomic_write_text,
     find_run_dir,

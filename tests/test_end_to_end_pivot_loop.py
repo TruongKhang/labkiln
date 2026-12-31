@@ -8,7 +8,7 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from labloop.cli import app
+from labkiln.cli import app
 
 runner = CliRunner()
 
@@ -18,11 +18,11 @@ def _write_dummy_script(path: Path, score: float, tier_zero_bad: bool = False) -
     path.write_text(
         "import json, os\n"
         "from pathlib import Path\n"
-        "rd = Path(os.environ['LABLOOP_RUN_DIR'])\n"
+        "rd = Path(os.environ['LABKILN_RUN_DIR'])\n"
         "(rd / 'metrics.json').write_text(json.dumps({\n"
-        "  'run_id': os.environ['LABLOOP_RUN_ID'],\n"
-        "  'hypothesis_id': os.environ['LABLOOP_HYP_ID'],\n"
-        "  'tier': int(os.environ['LABLOOP_TIER']),\n"
+        "  'run_id': os.environ['LABKILN_RUN_ID'],\n"
+        "  'hypothesis_id': os.environ['LABKILN_HYP_ID'],\n"
+        "  'tier': int(os.environ['LABKILN_TIER']),\n"
         f"  'scalars': {{'acc': {score}}},\n"
         "  'seeds': [1, 2, 3],\n"
         f"  'interface_contract': {bad_ic}\n"

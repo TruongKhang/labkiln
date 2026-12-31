@@ -10,7 +10,7 @@ description: >-
 # Novelty Check, Kill-Argument & Idea Ranking
 
 Combines ARIS `novelty-check` + `kill-argument`, `uditgoenka/autoresearch` `predict.md` +
-`reason.md`, and AutoSci `ideate` Phase 3 filtering with `labloop`'s persistent `idea_pool.json`.
+`reason.md`, and AutoSci `ideate` Phase 3 filtering with `labkiln`'s persistent `idea_pool.json`.
 
 ## Vendored References
 
@@ -22,17 +22,17 @@ Combines ARIS `novelty-check` + `kill-argument`, `uditgoenka/autoresearch` `pred
 ## Procedure
 
 1. **Prior-Art & Novelty Audit:** For each unscored candidate in `idea_pool.json` (inspect with
-   `labloop idea show <I###>`), search arXiv, Semantic Scholar, and GitHub. Record closest prior
+   `labkiln idea show <I###>`), search arXiv, Semantic Scholar, and GitHub. Record closest prior
    work and concrete novelty delta. Eliminate exact duplicates immediately via
-   `labloop wiki ingest-paper ...` + `labloop idea eliminate <I###> --reason "Duplicate of <paper>"`.
+   `labkiln wiki ingest-paper ...` + `labkiln idea eliminate <I###> --reason "Duplicate of <paper>"`.
 2. **Pre-Mortem & Kill-Argument (200-word rejection test):**
    - For the top 3–5 ideas, write the **single strongest 200-word rejection argument** a skeptical
      reviewer would write (hidden assumption, sim-to-real flaw, compute/data confound, or weak
      baseline comparison).
    - Consult [predict-personas.md](references/predict-personas.md) for orthogonal blind spots.
-3. **5-Axis Rubric Scoring (`0–10`) via `labloop idea score`:**
+3. **5-Axis Rubric Scoring (`0–10`) via `labkiln idea score`:**
    ```bash
-   labloop idea score I001 --novelty 8 --alignment 9 --soundness 8 --falsifiability 9 --feasibility 8 \
+   labkiln idea score I001 --novelty 8 --alignment 9 --soundness 8 --falsifiability 9 --feasibility 8 \
      --prior-work "Paper A (2025)" --novelty-delta "..." --kill-arg "..."
    ```
    - `novelty` (grounded in prior-art table, never self-hyped)
@@ -42,27 +42,27 @@ Combines ARIS `novelty-check` + `kill-argument`, `uditgoenka/autoresearch` `pred
    - `compute_feasibility` (fits remaining GPU hours, dataset, VRAM, and safety limits)
 4. **Pairwise Elo Tournament (blind cross-model preferred):**
    ```bash
-   labloop idea match I002 I001 --rationale "<decisive reason>" --judge "<reviewer-id>"
-   labloop idea rank
+   labkiln idea match I002 I001 --rationale "<decisive reason>" --judge "<reviewer-id>"
+   labkiln idea rank
    ```
    Follow [reason-judge-protocol.md](references/reason-judge-protocol.md) to avoid order/length bias.
 5. **Promote Winner (or Top-2 Pilot Tie-Break):**
-   - Clear winner: `labloop idea promote I002`
-   - Close tie on top 2: `labloop idea promote --top-k 2` and run cheap Tier-0 probes on both
+   - Clear winner: `labkiln idea promote I002`
+   - Close tie on top 2: `labkiln idea promote --top-k 2` and run cheap Tier-0 probes on both
      before committing multi-hour Tier-1 GPU budget.
 6. **Dynamic Re-Ranking & Post-Promotion Duplicate Drop:**
-   - `labloop decide` and `labloop hyp drop` automatically re-rank `idea_pool.json` when
+   - `labkiln decide` and `labkiln hyp drop` automatically re-rank `idea_pool.json` when
      `problem_state.yaml` bottleneck confidence changes or a new scientific falsification enters
      `wiki/lessons.yaml`.
-   - If prior art is discovered *after* promotion, run `labloop wiki ingest-paper ...` and
-     `labloop hyp drop <H###> --reason-type duplicate_prior_work --prior-work "<paper>"`, then run
-     `labloop next --json` to backtrack to the next candidate (or `NEEDS_IDEATION`).
+   - If prior art is discovered *after* promotion, run `labkiln wiki ingest-paper ...` and
+     `labkiln hyp drop <H###> --reason-type duplicate_prior_work --prior-work "<paper>"`, then run
+     `labkiln next --json` to backtrack to the next candidate (or `NEEDS_IDEATION`).
 
 ## Parallel Novelty & Kill-Argument Fan-Out (Single-Writer Rule)
 
 Partition unscored candidates by disjoint `I###` IDs across `N` parallel workers (each reading
-`idea_pool.json` and `wiki/papers/` and writing `.labloop/scratch/audit_<I###>.json`). Only the
-Coordinator runs `labloop idea score`, `labloop idea eliminate`, blind `labloop idea match`, and
-`labloop idea rank` sequentially against `idea_pool.json`.
+`idea_pool.json` and `wiki/papers/` and writing `.labkiln/scratch/audit_<I###>.json`). Only the
+Coordinator runs `labkiln idea score`, `labkiln idea eliminate`, blind `labkiln idea match`, and
+`labkiln idea rank` sequentially against `idea_pool.json`.
 
-See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for ranking and early-drop details.
+See `docs/WORKFLOW_GUIDE.md` in the `labkiln` harness repository for ranking and early-drop details.

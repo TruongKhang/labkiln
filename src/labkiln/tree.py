@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from labloop.models import (
+from labkiln.models import (
     HypothesisNode,
     HypothesisStatus,
     MetricDirection,
@@ -38,7 +38,7 @@ def add_baseline(
         direction_signature=direction_signature,
         rationale=rationale,
         estimated_gpu_hours=estimated_gpu_hours,
-        git_branch="labloop/baseline-h000",
+        git_branch="labkiln/baseline-h000",
         hardware=hardware,
     )
     tree.nodes["H000"] = node
@@ -72,7 +72,7 @@ def add_hypothesis(
         falsification_criterion=falsification_criterion,
         predicted_gain=predicted_gain,
         estimated_gpu_hours=estimated_gpu_hours,
-        git_branch=f"labloop/hyp-{hyp_id.lower()}",
+        git_branch=f"labkiln/hyp-{hyp_id.lower()}",
         hardware=hardware,
     )
     tree.nodes[hyp_id] = node

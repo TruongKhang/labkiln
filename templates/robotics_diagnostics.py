@@ -35,7 +35,7 @@ def interquartile_mean(values: Sequence[float]) -> float | None:
 
 
 def summarize_rollouts(episodes: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """Summarize episode records into domain_stats for LabLoop Sentinel and failure-repair."""
+    """Summarize episode records into domain_stats for LabKiln Sentinel and failure-repair."""
     total = len(episodes)
     if total == 0:
         return {"eval_episodes": 0, "eval_successes": 0, "stage_funnel": {}}

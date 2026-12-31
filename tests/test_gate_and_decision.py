@@ -1,4 +1,4 @@
-"""Tests for JANUS gate, PROCEED/REFINE/VERIFY/PIVOT/AWAITING_HARDWARE, and labloop next."""
+"""Tests for JANUS gate, PROCEED/REFINE/VERIFY/PIVOT/AWAITING_HARDWARE, and labkiln next."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
-from labloop.cli import app
-from labloop.decision import compute_next_action, drop_hypothesis, evaluate_decision
-from labloop.gate import evaluate_gate
-from labloop.ideas import promote_ideas, propose_idea
-from labloop.models import (
+from labkiln.cli import app
+from labkiln.decision import compute_next_action, drop_hypothesis, evaluate_decision
+from labkiln.gate import evaluate_gate
+from labkiln.ideas import promote_ideas, propose_idea
+from labkiln.models import (
     AutonomyMode,
     Bottleneck,
     DecisionAction,
@@ -27,8 +27,8 @@ from labloop.models import (
     SentinelReport,
     SentinelStatus,
 )
-from labloop.runners.base import JobRecord, JobState, load_job_record, save_job_record
-from labloop.state import (
+from labkiln.runners.base import JobRecord, JobState, load_job_record, save_job_record
+from labkiln.state import (
     append_lesson,
     atomic_write_json,
     init_workspace,
@@ -45,7 +45,7 @@ from labloop.state import (
     save_sentinel_report,
     save_tree,
 )
-from labloop.tree import add_baseline, add_hypothesis, best_verified_node, compute_pareto_frontier
+from labkiln.tree import add_baseline, add_hypothesis, best_verified_node, compute_pareto_frontier
 
 
 def _write_run(

@@ -1,4 +1,4 @@
-"""Zero-dependency stdio MCP server exposing LabLoop research & paper workflows."""
+"""Zero-dependency stdio MCP server exposing LabKiln research & paper workflows."""
 
 from __future__ import annotations
 
@@ -7,30 +7,30 @@ import sys
 from pathlib import Path
 from typing import Any, TextIO
 
-from labloop import __version__
-from labloop.decision import compute_next_action
-from labloop.paper_review import (
+from labkiln import __version__
+from labkiln.decision import compute_next_action
+from labkiln.paper_review import (
     check_git_diff_against_whitelist,
     discover_paper_artifacts,
     resolve_paper_target,
     run_paper_audit_and_bib,
     run_paper_review_round,
 )
-from labloop.session import (
+from labkiln.session import (
     ACTION_SKILL_MAP,
     build_session_context,
     detect_available_agents,
     run_fresh_agent_prompt,
 )
-from labloop.state import WorkspacePaths
+from labkiln.state import WorkspacePaths
 
 MCP_PROTOCOL_VERSION = "2024-11-05"
 
 TOOL_DEFINITIONS: list[dict[str, Any]] = [
     {
-        "name": "labloop_status",
+        "name": "labkiln_status",
         "description": (
-            "Return LabLoop workspace context, detected agent CLIs (codex/claude/agy), "
+            "Return LabKiln workspace context, detected agent CLIs (codex/claude/agy), "
             "and auto-discovered paper artifacts (draft, claims.md, .bib files)."
         ),
         "inputSchema": {
@@ -42,8 +42,8 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "labloop_next",
-        "description": "Compute the next deterministic LabLoop research action and skills.",
+        "name": "labkiln_next",
+        "description": "Compute the next deterministic LabKiln research action and skills.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -52,7 +52,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "labloop_audit_paper",
+        "name": "labkiln_audit_paper",
         "description": (
             "Audit quantitative claims against raw metrics.json (expanding LaTeX \\input/\\include "
             "automatically) and optionally run cx_verify.py on detected BibTeX files."
@@ -69,7 +69,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "labloop_paper_review",
+        "name": "labkiln_paper_review",
         "description": (
             "Run one fresh-context multi-agent paper review round (REVIEWER_BIAS_GUARD = true) "
             "with automatic LaTeX expansion and PAPER_IMPROVEMENT_LOG.md tracking."
@@ -93,7 +93,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "labloop_check_whitelist",
+        "name": "labkiln_check_whitelist",
         "description": "Validate git diff edits against a prose-only YAML/JSON edit whitelist.",
         "inputSchema": {
             "type": "object",
@@ -106,7 +106,7 @@ TOOL_DEFINITIONS: list[dict[str, Any]] = [
         },
     },
     {
-        "name": "labloop_run_fresh_agent",
+        "name": "labkiln_run_fresh_agent",
         "description": (
             "Delegate an independent fresh-context task (e.g., citation audit or cold critique) "
             "to another installed agent CLI (claude, agy, or codex) without leaving this session."
@@ -148,12 +148,12 @@ def call_mcp_tool(
     arguments: dict[str, Any] | None,
     default_root: Path,
 ) -> dict[str, Any]:
-    """Execute a registered LabLoop MCP tool and return a JSON-serializable payload."""
+    """Execute a registered LabKiln MCP tool and return a JSON-serializable payload."""
     args = arguments or {}
     ws_root = _resolve_root(args, default_root)
     paths = WorkspacePaths(ws_root)
 
-    if name == "labloop_status":
+    if name == "labkiln_status":
         agents = detect_available_agents(probe=False)
         paper = discover_paper_artifacts(ws_root)
         payload: dict[str, Any] = {
@@ -167,14 +167,14 @@ def call_mcp_tool(
             payload["session_context"] = ctx.model_dump(mode="json")
         return payload
 
-    if name == "labloop_next":
+    if name == "labkiln_next":
         nxt = compute_next_action(paths)
         return {
             "next_action": nxt.model_dump(mode="json"),
             "recommended_skills": ACTION_SKILL_MAP.get(nxt.action, []),
         }
 
-    if name == "labloop_audit_paper":
+    if name == "labkiln_audit_paper":
         raw_pdir = args.get("paper_dir")
         pdir = Path(raw_pdir) if isinstance(raw_pdir, str) and raw_pdir.strip() else None
         raw_draft = args.get("draft_file")
@@ -188,7 +188,7 @@ def call_mcp_tool(
             verify_bib=bool(args.get("verify_bib", False)),
         )
 
-    if name == "labloop_paper_review":
+    if name == "labkiln_paper_review":
         raw_pdir = args.get("paper_dir")
         pdir_in = Path(raw_pdir) if isinstance(raw_pdir, str) and raw_pdir.strip() else None
         raw_draft = args.get("draft_file")
@@ -214,7 +214,7 @@ def call_mcp_tool(
         )
         return summary.model_dump(mode="json")
 
-    if name == "labloop_check_whitelist":
+    if name == "labkiln_check_whitelist":
         wl_raw = args.get("whitelist_path")
         if not isinstance(wl_raw, str) or not wl_raw.strip():
             raise ValueError("`whitelist_path` is required.")
@@ -230,7 +230,7 @@ def call_mcp_tool(
         violations = check_git_diff_against_whitelist(ws_root, pdir.resolve(), wl_path)
         return {"passed": len(violations) == 0, "violations": violations}
 
-    if name == "labloop_run_fresh_agent":
+    if name == "labkiln_run_fresh_agent":
         task = args.get("task")
         if not isinstance(task, str) or not task.strip():
             raise ValueError("`task` is required.")
@@ -281,7 +281,7 @@ def handle_jsonrpc_message(
             "result": {
                 "protocolVersion": MCP_PROTOCOL_VERSION,
                 "capabilities": {"tools": {}},
-                "serverInfo": {"name": "labloop", "version": __version__},
+                "serverInfo": {"name": "labkiln", "version": __version__},
             },
         }
 
@@ -364,7 +364,7 @@ def serve_mcp_stdio(
     stdin: TextIO | None = None,
     stdout: TextIO | None = None,
 ) -> None:
-    """Serve the LabLoop MCP server over stdio until EOF."""
+    """Serve the LabKiln MCP server over stdio until EOF."""
     in_stream = stdin if stdin is not None else sys.stdin
     out_stream = stdout if stdout is not None else sys.stdout
     root = default_root.resolve()

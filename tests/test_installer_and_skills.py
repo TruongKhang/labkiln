@@ -7,7 +7,7 @@ from pathlib import Path
 
 import yaml
 
-from labloop.installer import install_skills
+from labkiln.installer import install_skills
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SKILLS_DIR = REPO_ROOT / "skills"
@@ -110,4 +110,4 @@ def test_installer_multi_agent_copy(tmp_path: Path) -> None:
     assert (tmp_path / ".claude" / "skills" / "paper-figures" / "SKILL.md").exists()
     assert (tmp_path / "AGENTS.md").exists()
     assert (tmp_path / "CLAUDE.md").exists()
-    assert (tmp_path / ".cursor" / "rules" / "labloop.mdc").exists()
+    assert (tmp_path / ".cursor" / "rules" / "labkiln.mdc").exists()

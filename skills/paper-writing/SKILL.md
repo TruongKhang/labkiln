@@ -1,23 +1,23 @@
 ---
 name: paper-writing
 description: >-
-  Drafts publication-ready research papers and claim-to-evidence matrices from validated LabLoop
+  Drafts publication-ready research papers and claim-to-evidence matrices from validated LabKiln
   experiments (paper/claims.md, paper/outline.md, paper/sections/*.md, paper/draft.md, optional
   LaTeX export). Use this skill after a VALIDATED hypothesis achieves strong Tier-2 results,
-  labloop review passes, and reports/research_report.md passes labloop audit.
+  labkiln review passes, and reports/research_report.md passes labkiln audit.
 ---
 
 # Paper Writing (Evidence-Grounded Manuscript Pipeline)
 
-Transforms verified `labloop` research artifacts into a publication-ready manuscript with zero
+Transforms verified `labkiln` research artifacts into a publication-ready manuscript with zero
 fabricated numbers, strict dev-vs-held-out honesty, and fresh-context cross-model acceptance.
 
 ## Helper Script & Vendored References (Load on Demand)
 
 - [build_paper_claims.py](scripts/build_paper_claims.py) — dependency-free builder that reads
   `research_tree.json`, `problem_state.yaml`, `experiments/*/runs/*/metrics.json`,
-  `sentinel_report.json`, and `.labloop/safety_tokens/*.json` to generate `paper/claims.md`
-  formatted for deterministic `labloop audit` verification.
+  `sentinel_report.json`, and `.labkiln/safety_tokens/*.json` to generate `paper/claims.md`
+  formatted for deterministic `labkiln audit` verification.
 - **Writing Guides & Checklists:**
   [writing-guide.md](references/writing-guide.md) |
   [writing-principles.md](references/writing-principles.md) |
@@ -38,21 +38,21 @@ fabricated numbers, strict dev-vs-held-out honesty, and fresh-context cross-mode
 
 - **`paper-figures`** — code-rendered plots, Pareto/CI charts, and diagrams in `paper/figures/`.
 - **`citation-and-claim-audit`** — independent bibliography verification (`cx_verify.py`) and
-  `labloop audit` grounding gate.
+  `labkiln audit` grounding gate.
 - **`paper-improvement-loop`** — multi-round, fresh-context multi-agent review → fix → re-audit
-  polish loop via `labloop paper-review` (`REVIEWER_BIAS_GUARD = true`).
+  polish loop via `labkiln paper-review` (`REVIEWER_BIAS_GUARD = true`).
 - **`rebuttal-and-revision`** — reviewer critique matrix, bounded `VERIFY` probes, and
   point-by-point rebuttals.
 
 ## Entry & Transition Criteria (Mandatory Before Drafting)
 
 Enter `paper-writing` only when **all** of the following hold:
-1. `labloop next --json` emits `SYNTHESIZE_REPORT` (a `VALIDATED` hypothesis exists in
+1. `labkiln next --json` emits `SYNTHESIZE_REPORT` (a `VALIDATED` hypothesis exists in
    `research_tree.json`).
 2. The winning hypothesis passed **Tier-2** multi-seed confirmation (`>= min_tier2_seeds` and
-   `>= min_eval_episodes` for robotics) with `labloop sentinel` status `PASS` or `WARN`.
-3. `labloop review <H###>` passed with `verdict: ready` and `score >= reviewer.min_score`.
-4. **`trial-eval-and-report`** completed `reports/research_report.md` and `labloop audit
+   `>= min_eval_episodes` for robotics) with `labkiln sentinel` status `PASS` or `WARN`.
+3. `labkiln review <H###>` passed with `verdict: ready` and `score >= reviewer.min_score`.
+4. **`trial-eval-and-report`** completed `reports/research_report.md` and `labkiln audit
    reports/research_report.md` exited `0`.
 
 ## Markdown-First Workflow & Output Artifacts
@@ -71,12 +71,12 @@ paper/
 ### Step 1: Generate & Audit Claim-to-Evidence Matrix
 ```powershell
 python skills/paper-writing/scripts/build_paper_claims.py --root . --out paper/claims.md
-labloop audit paper/claims.md
+labkiln audit paper/claims.md
 ```
 Never manually round or smooth numbers beyond `1e-3`, and never put two different
-`[H###/run_id]` citations on the same `key=value` line (so `labloop audit` checks each run
+`[H###/run_id]` citations on the same `key=value` line (so `labkiln audit` checks each run
 unambiguously). Never write `HARDWARE_VALIDATED` without a verified `[H###/run_id]` backed by an
-unexpired `.labloop/safety_tokens/<run_id>.json` and passing Sentinel.
+unexpired `.labkiln/safety_tokens/<run_id>.json` and passing Sentinel.
 
 ### Step 2: Build `paper/outline.md`
 Map every thesis claim (`C01`, `C02`, ...) to:
@@ -106,14 +106,14 @@ Classify stop gates strictly per **`auto-review-audit`** (`acceptance-gate.md`) 
 **`citation-and-claim-audit`** independently:
 1. **Type-A Deterministic Gate (Mandatory Pass):**
    ```powershell
-   labloop audit paper/claims.md
-   labloop audit paper/draft.md
-   labloop audit wiki/findings.md
+   labkiln audit paper/claims.md
+   labkiln audit paper/draft.md
+   labkiln audit wiki/findings.md
    ```
    All three must exit `0` with zero violations. If `paper/main.tex` is exported, verify LaTeX
    compilation returns `0` and numeric values in tables match `paper/claims.md`.
 2. **Type-B Cross-Model Paper Review & Multi-Round Polish (Mandatory Before Submission-Ready):**
-   Use **`paper-improvement-loop`** (`labloop paper-review`, `REVIEWER_BIAS_GUARD = true`) to run
+   Use **`paper-improvement-loop`** (`labkiln paper-review`, `REVIEWER_BIAS_GUARD = true`) to run
    1–2 fresh-context cross-model reviewer rounds (zero drafting chat history; single or parallel
    multi-persona panel) given ONLY file paths: `paper/claims.md`, `paper/draft.md`,
    `reports/research_report.md`, and `wiki/lessons.yaml`. Verify:
@@ -122,5 +122,5 @@ Classify stop gates strictly per **`auto-review-audit`** (`acceptance-gate.md`) 
    - Limitations, safety stops, and negative/dropped directions are reported honestly.
    - Route any follow-up critiques or requested ablations through **`rebuttal-and-revision`**.
 
-See `docs/WORKFLOW_GUIDE.md` in the `labloop` harness repository for the full end-to-end lifecycle
+See `docs/WORKFLOW_GUIDE.md` in the `labkiln` harness repository for the full end-to-end lifecycle
 diagram connecting `research-pipeline`, `trial-eval-and-report`, and `paper-writing`.

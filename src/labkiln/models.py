@@ -1,4 +1,4 @@
-"""Pydantic schemas for LabLoop research state, idea pool, experiments, Sentinels, and reviews."""
+"""Pydantic schemas for LabKiln research state, idea pool, experiments, Sentinels, and reviews."""
 
 from __future__ import annotations
 

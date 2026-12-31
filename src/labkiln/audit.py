@@ -8,8 +8,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from labloop.models import SentinelStatus
-from labloop.state import WorkspacePaths, find_run_dir, load_metrics, load_sentinel_report
+from labkiln.models import SentinelStatus
+from labkiln.state import WorkspacePaths, find_run_dir, load_metrics, load_sentinel_report
 
 CITATION_RE = re.compile(r"\[(H\d{3})/([A-Za-z0-9._-]+)\]")
 KV_CLAIM_RE = re.compile(r"([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(-?\d+(?:\.\d+)?)")

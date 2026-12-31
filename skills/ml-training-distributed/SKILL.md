@@ -14,8 +14,8 @@ Combines Orchestra `ml-training-recipes`, `flash-attention`, `pytorch-lightning`
 
 ## Bilateral Routing
 
-If `labloop.yaml` exists in the workspace, co-load **`research-pipeline`** so experiments pass
-through `labloop gate`, Git branch isolation, `labloop sentinel`, and `labloop decide`.
+If `labkiln.yaml` exists in the workspace, co-load **`research-pipeline`** so experiments pass
+through `labkiln gate`, Git branch isolation, `labkiln sentinel`, and `labkiln decide`.
 
 ## Vendored References (Load on Demand)
 
@@ -50,4 +50,4 @@ through `labloop gate`, Git branch isolation, `labloop sentinel`, and `labloop d
    `metrics.json -> split_manifest` (`scene_id` / `video_id` / `subject_id`) so Sentinel catches
    leakage beyond duplicate filenames.
 7. **Checkpoint Resume & DDP Cleanup:** Any run `>30 min` must write `last.ckpt` and support
-   `--resume`. Launch under `setsid` / process groups so `labloop abort` clears all DDP workers.
+   `--resume`. Launch under `setsid` / process groups so `labkiln abort` clears all DDP workers.

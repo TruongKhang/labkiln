@@ -10,14 +10,14 @@ from pathlib import Path
 
 import yaml
 
-from labloop.models import (
+from labkiln.models import (
     ProjectConfig,
     SafetyApprovalToken,
     SentinelFinding,
     SentinelSeverity,
     SentinelStatus,
 )
-from labloop.state import (
+from labkiln.state import (
     WorkspacePaths,
     atomic_write_json,
     find_run_dir,
@@ -119,7 +119,7 @@ def verify_hardware_safety(
     findings: list[SentinelFinding] = []
     del hyp_id
 
-    # Invariant 1: explicit opt-in in labloop.yaml
+    # Invariant 1: explicit opt-in in labkiln.yaml
     if not config.safety.allow_hardware_execution:
         findings.append(
             SentinelFinding(
@@ -127,7 +127,7 @@ def verify_hardware_safety(
                 severity=SentinelSeverity.BLOCKED_SAFETY,
                 domain="ros2_real",
                 message=(
-                    "safety.allow_hardware_execution is false in labloop.yaml. Physical robot "
+                    "safety.allow_hardware_execution is false in labkiln.yaml. Physical robot "
                     "execution is mechanically blocked."
                 ),
             )
@@ -157,7 +157,7 @@ def verify_hardware_safety(
                 domain="ros2_real",
                 message=(
                     f"No human safety approval token for run '{run_id}'. Run "
-                    "`labloop safety-approve` interactively after inspecting motion preview."
+                    "`labkiln safety-approve` interactively after inspecting motion preview."
                 ),
             )
         )
@@ -192,7 +192,7 @@ def verify_hardware_safety(
                     domain="ros2_real",
                     message=(
                         "safety_limits.yaml changed after approval token was issued; "
-                        "re-approve with `labloop safety-approve`."
+                        "re-approve with `labkiln safety-approve`."
                     ),
                 )
             )

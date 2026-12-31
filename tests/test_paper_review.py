@@ -1,4 +1,4 @@
-"""Tests for multi-round, multi-agent paper-improvement-loop and labloop paper-review."""
+"""Tests for multi-round, multi-agent paper-improvement-loop and labkiln paper-review."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ from pathlib import Path
 
 from typer.testing import CliRunner
 
-from labloop.cli import app
-from labloop.models import PaperReviewerEntry
-from labloop.paper_review import (
+from labkiln.cli import app
+from labkiln.models import PaperReviewerEntry
+from labkiln.paper_review import (
     check_edit_whitelist,
     discover_paper_artifacts,
     expand_latex_inputs,
@@ -18,7 +18,7 @@ from labloop.paper_review import (
     run_paper_audit_and_bib,
     run_paper_review_round,
 )
-from labloop.state import init_workspace, load_config, save_config
+from labkiln.state import init_workspace, load_config, save_config
 
 runner = CliRunner()
 
